@@ -12,6 +12,7 @@ import type { Application } from './app'
 import { parseArgs } from './cli'
 import { parseTabbyURL, isTabbyURL } from './urlHandler'
 import { isWindowsBuild } from './windows'
+import { PRODUCT_NAME } from './branding'
 
 
 export interface WindowOptions {
@@ -59,7 +60,7 @@ export class Window {
         const bwOptions: BrowserWindowConstructorOptions = {
             width: 800,
             height: 600,
-            title: 'Tabby',
+            title: PRODUCT_NAME,
             minWidth: 400,
             minHeight: 300,
             webPreferences: {

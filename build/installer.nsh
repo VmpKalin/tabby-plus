@@ -1,5 +1,6 @@
 !macro customInit
-  nsExec::Exec '"$LOCALAPPDATA\tabby\Update.exe" --uninstall -s'
+  ; Fork: upstream removes its legacy Squirrel install here. This build must never
+  ; touch an installed upstream Tabby, so nothing is done.
 !macroend
 
 !macro removeOwnedTabbyRegistration KEY COMMAND_KEY ARGUMENTS
@@ -15,10 +16,10 @@
   ; same path rather than remove the installation.
   ${IfNot} ${isUpdated}
     Push $R0
-    !insertmacro removeOwnedTabbyRegistration "*\shell\Tabby" "command" 'paste "%V"'
-    !insertmacro removeOwnedTabbyRegistration "Directory\shell\Tabby" "command" 'open "%V"'
-    !insertmacro removeOwnedTabbyRegistration "Directory\Background\shell\Tabby" "command" 'open "%V"'
-    !insertmacro removeOwnedTabbyRegistration "tabby" "shell\open\command" '"%1"'
+    !insertmacro removeOwnedTabbyRegistration "*\shell\TabbyPlus" "command" 'paste "%V"'
+    !insertmacro removeOwnedTabbyRegistration "Directory\shell\TabbyPlus" "command" 'open "%V"'
+    !insertmacro removeOwnedTabbyRegistration "Directory\Background\shell\TabbyPlus" "command" 'open "%V"'
+    !insertmacro removeOwnedTabbyRegistration "tabby-plus" "shell\open\command" '"%1"'
     Pop $R0
   ${EndIf}
 !macroend

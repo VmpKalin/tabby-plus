@@ -24,7 +24,7 @@ interface ParserConfig {
 
 export function createParserConfig (cwd: string): ParserConfig {
     return {
-        usage: 'tabby [command] [arguments]',
+        usage: 'tabby-plus [command] [arguments]',
         commands: [
             {
                 command: 'open [directory]',

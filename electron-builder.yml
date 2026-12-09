@@ -1,12 +1,15 @@
 ---
-appId: org.tabby
-productName: Tabby
+appId: org.tabbyplus
+productName: Tabby Plus
 compression: normal
+# Fork: package/deb/rpm name must differ from upstream's `tabby` so both can be installed side by side
+extraMetadata:
+  name: tabby-plus
 npmRebuild: false
 protocols:
-  - name: Tabby URL
+  - name: Tabby Plus URL
     schemes:
-      - tabby
+      - tabby-plus
 files:
 - '**/*'
 - dist
@@ -46,7 +49,7 @@ asarUnpack:
 - node_modules/node-pty/build/Release/conpty/*
 win:
   icon: "./build/windows/icon.ico"
-  artifactName: tabby-${version}-portable-${env.ARCH}.${ext}
+  artifactName: tabby-plus-${version}-portable-${env.ARCH}.${ext}
   signtoolOptions:
     rfc3161TimeStampServer: http://timestamp.sectigo.com
   # OpenConsole.exe is already signed by Microsoft
@@ -54,14 +57,14 @@ win:
   - '!OpenConsole.exe'
 nsis:
   oneClick: false
-  artifactName: tabby-${version}-setup-${env.ARCH}.${ext}
+  artifactName: tabby-plus-${version}-setup-${env.ARCH}.${ext}
   installerIcon: "./build/windows/icon.ico"
   allowToChangeInstallationDirectory: true
-  shortcutName: Tabby Terminal
+  shortcutName: Tabby Plus
 mac:
   category: public.app-category.utilities
   icon: "./build/mac/icon.icns"
-  artifactName: tabby-${version}-macos-${env.ARCH}.${ext}
+  artifactName: tabby-plus-${version}-macos-${env.ARCH}.${ext}
   hardenedRuntime: true
   entitlements: "./build/mac/entitlements.plist"
   entitlementsInherit: "./build/mac/entitlements.plist"
@@ -79,15 +82,16 @@ mac:
     NSAppleEventsUsageDescription: 'A subprocess requests permission to send AppleScript events to another application.'
 
 linux:
+  executableName: tabby-plus
   category: "Utility;TerminalEmulator;System"
   icon: "./build/icons"
-  artifactName: tabby-${version}-linux-${env.ARCH}.${ext}
+  artifactName: tabby-plus-${version}-linux-${env.ARCH}.${ext}
   executableArgs:
   - "--no-sandbox"
   desktop:
     entry:
-      StartupWMClass: tabby
-      MimeType: x-scheme-handler/tabby
+      StartupWMClass: tabby-plus
+      MimeType: x-scheme-handler/tabby-plus
 snap:
   plugs:
   - default

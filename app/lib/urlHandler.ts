@@ -1,8 +1,9 @@
 import { createParserConfig } from './cli'
 import { parse as parseShellCommand } from 'shell-quote'
+import { URL_SCHEME } from './branding'
 
 export function isTabbyURL (arg: string): boolean {
-    return arg.toLowerCase().startsWith('tabby://')
+    return arg.toLowerCase().startsWith(`${URL_SCHEME}://`)
 }
 
 export function parseTabbyURL (url: string, cwd: string = process.cwd()): any {

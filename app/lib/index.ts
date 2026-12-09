@@ -4,6 +4,9 @@ import { logMainError } from './errors'
 import { app, ipcMain, Menu, dialog } from 'electron'
 import { execFile } from 'child_process'
 
+// fork branding: sets app name + userData path, must precede everything that reads them
+import { APP_ID, DESKTOP_FILE, PRODUCT_NAME, URL_SCHEME } from './branding'
+
 // set userData Path on portable version
 import './portable'
 
@@ -24,7 +27,7 @@ import { loadConfig } from './config'
 // any window or jump list, or Electron generates its own ID and windows split from the pinned icon.
 // Dev builds keep the default so they don't take over the installed app's pin and jump list.
 if (process.platform === 'win32' && !process.defaultApp) {
-    app.setAppUserModelId('org.tabby')
+    app.setAppUserModelId(APP_ID)
 }
 
 const argv = parseArgs(process.argv, process.cwd())
@@ -47,13 +50,13 @@ const application = new Application(configStore)
 if (process.platform === 'linux') {
     // setAsDefaultProtocolClient runs `xdg-settings set default-url-scheme-handler`,
     // which in xdg-utils 1.1.3 also makes Tabby the text/html handler on GNOME-like desktops
-    execFile('xdg-mime', ['default', process.env.CHROME_DESKTOP ?? 'tabby.desktop', 'x-scheme-handler/tabby'], () => null)
+    execFile('xdg-mime', ['default', process.env.CHROME_DESKTOP ?? DESKTOP_FILE, `x-scheme-handler/${URL_SCHEME}`], () => null)
 } else if (process.defaultApp) {
     if (process.argv.length >= 2) {
-        app.setAsDefaultProtocolClient('tabby', process.execPath, [process.argv[1]])
+        app.setAsDefaultProtocolClient(URL_SCHEME, process.execPath, [process.argv[1]])
     }
 } else {
-    app.setAsDefaultProtocolClient('tabby')
+    app.setAsDefaultProtocolClient(URL_SCHEME)
 }
 
 ipcMain.on('app:new-window', () => {
@@ -122,7 +125,7 @@ app.on('ready', async () => {
         window.focus()
     } catch (err) {
         logMainError('Failed to open window', err)
-        dialog.showErrorBox('Tabby failed to start', String(err?.stack ?? err))
+        dialog.showErrorBox(`${PRODUCT_NAME} failed to start`, String(err?.stack ?? err))
         app.exit(1)
     }
 })

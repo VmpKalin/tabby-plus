@@ -3,7 +3,9 @@ import { Injectable } from '@angular/core'
 import { Logger, LogService, ConfigService, UpdaterService, PlatformService, TranslateService } from 'tabby-core'
 import { ElectronService } from '../services/electron.service'
 
-const UPDATES_URL = 'https://api.github.com/repos/eugeny/tabby/releases/latest'
+// Fork: there is no release feed for this build yet. Set to a GitHub "latest release" API URL
+// (and point electron-builder's `publish` at the same repo) to re-enable update checks.
+const UPDATES_URL: string|null = null
 
 @Injectable()
 export class ElectronUpdaterService extends UpdaterService {
@@ -21,6 +23,11 @@ export class ElectronUpdaterService extends UpdaterService {
     ) {
         super()
         this.logger = log.create('updater')
+
+        if (!UPDATES_URL) {
+            this.electronUpdaterAvailable = false
+            return
+        }
 
         if (process.platform === 'linux' || process.env.PORTABLE_EXECUTABLE_FILE) {
             this.electronUpdaterAvailable = false
@@ -99,6 +106,9 @@ export class ElectronUpdaterService extends UpdaterService {
             })
 
         } else {
+            if (!UPDATES_URL) {
+                return false
+            }
             this.logger.debug('Checking for updates through fallback method.')
             const response = await fetch(UPDATES_URL)
             const data = await response.json()

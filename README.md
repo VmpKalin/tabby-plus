@@ -1,3 +1,9 @@
+> **This is Tabby Plus, a personal fork of [Tabby](https://github.com/Eugeny/tabby)** by Eugene Pankov and contributors (MIT).
+> It is not affiliated with or supported by the Tabby project — please do not report issues with this build upstream.
+> It installs side by side with Tabby (separate app ID and config directory).
+> See [docs/FORK.md](docs/FORK.md) for building and syncing with upstream, and [CHANGELOG.md](CHANGELOG.md) for what differs.
+> The original README follows.
+
 [![](docs/readme.png)](https://tabby.sh)
 
 

@@ -12,6 +12,7 @@ import { Window, WindowOptions } from './window'
 import { pluginManager } from './pluginManager'
 import { PTYManager } from './pty'
 import { logMainError } from './errors'
+import { PRODUCT_NAME } from './branding'
 
 export class Application {
     private tray?: Tray
@@ -305,7 +306,7 @@ export class Application {
             {
                 label: 'Application',
                 submenu: [
-                    { role: 'about', label: 'About Tabby' },
+                    { role: 'about', label: `About ${PRODUCT_NAME}` },
                     { type: 'separator' },
                     {
                         label: 'Preferences',
