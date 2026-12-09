@@ -32,6 +32,12 @@ export const builtinPlugins = [
     'tabby-plugin-manager',
     'tabby-linkifier',
     'tabby-auto-sudo-password',
+    // Tabby Plus fork plugins
+    'tabby-switcher',
+    'tabby-workspaces',
+    'tabby-snippets',
+    'tabby-tmux',
+    'tabby-sftp-plus',
 ]
 
 export const packagesWithDocs = [

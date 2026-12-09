@@ -5,6 +5,7 @@
 // This module must be imported before anything that reads app.getPath('userData'):
 // the single-instance lock, the config file and the plugins directory all derive from it,
 // and they must never collide with an installed upstream Tabby.
+import * as fs from 'fs'
 import * as path from 'path'
 import { app } from 'electron'
 
@@ -15,4 +16,8 @@ export const URL_SCHEME = 'tabby-plus'
 export const DESKTOP_FILE = 'tabby-plus.desktop'
 
 app.setName(PRODUCT_NAME)
-app.setPath('userData', path.join(app.getPath('appData'), USER_DATA_DIR_NAME))
+const userData = path.join(app.getPath('appData'), USER_DATA_DIR_NAME)
+// Electron only creates the default userData directory itself; an overridden one must exist
+// before Application's constructor creates `plugins` inside it.
+fs.mkdirSync(userData, { recursive: true })
+app.setPath('userData', userData)

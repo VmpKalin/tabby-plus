@@ -1,0 +1,31 @@
+{
+  "name": "tabby-sftp-plus",
+  "version": "1.0.231-nightly.0",
+  "description": "Dual-pane SFTP browser with a transfer queue",
+  "keywords": [
+    "tabby-builtin-plugin"
+  ],
+  "main": "dist/index.js",
+  "typings": "typings/index.d.ts",
+  "scripts": {
+    "build": "webpack --progress --color --display-modules",
+    "watch": "webpack --progress --color --watch"
+  },
+  "files": [
+    "dist",
+    "typings"
+  ],
+  "author": "Tabby Plus contributors",
+  "license": "MIT",
+  "peerDependencies": {
+    "@angular/common": "^15",
+    "@angular/core": "^15",
+    "@angular/forms": "^15",
+    "@ng-bootstrap/ng-bootstrap": "^14",
+    "rxjs": "^7",
+    "tabby-core": "*",
+    "tabby-terminal": "*",
+    "tabby-ssh": "*",
+    "tabby-settings": "*"
+  }
+}
