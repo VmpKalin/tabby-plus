@@ -1,0 +1,75 @@
+# OpenSSH client config for the lab. Use with:  ssh -F test-env/ssh_config <alias>
+# It is also a realistic sample for the ~/.ssh/config importer (wildcards, ProxyJump chains, forwards).
+# Paths are relative to the repository root, so run ssh from there.
+
+Host lab-*
+    HostName 127.0.0.1
+    UserKnownHostsFile test-env/known_hosts.lab
+    StrictHostKeyChecking accept-new
+    IdentitiesOnly yes
+
+Host lab-jump
+    Port 2201
+    User jumper
+    IdentityFile test-env/keys/id_jump
+
+Host lab-password
+    Port 2202
+    User test
+    PreferredAuthentications password
+    LocalForward 18080 127.0.0.1:8080
+    DynamicForward 11080
+
+Host lab-key
+    Port 2203
+    User keyuser
+    IdentityFile test-env/keys/id_ed25519
+
+Host lab-key-rsa
+    Port 2203
+    User keyuser
+    IdentityFile test-env/keys/id_rsa
+
+Host lab-key-ecdsa
+    Port 2203
+    User keyuser
+    IdentityFile test-env/keys/id_ecdsa
+
+Host lab-key-passphrase
+    Port 2203
+    User keyuser
+    IdentityFile test-env/keys/id_ed25519_passphrase
+
+Host lab-totp
+    Port 2204
+    User totpuser
+    PreferredAuthentications keyboard-interactive
+
+Host lab-kbdmulti
+    Port 2205
+    User multi
+    PreferredAuthentications keyboard-interactive
+
+# Reachable only through the jump host (one hop).
+Host target
+    HostName target
+    User dev
+    ProxyJump lab-jump
+    UserKnownHostsFile test-env/known_hosts.lab
+    StrictHostKeyChecking accept-new
+
+# Two hops: lab-jump -> jump2 -> target2. Each hop has its own auth.
+Host jump2
+    HostName jump2
+    User jumper2
+    IdentityFile test-env/keys/id_ed25519
+    ProxyJump lab-jump
+    UserKnownHostsFile test-env/known_hosts.lab
+    StrictHostKeyChecking accept-new
+
+Host target2
+    HostName target2
+    User deep
+    ProxyJump jump2
+    UserKnownHostsFile test-env/known_hosts.lab
+    StrictHostKeyChecking accept-new

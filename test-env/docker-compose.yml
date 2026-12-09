@@ -1,0 +1,81 @@
+# Tabby Plus SSH lab. TEST ONLY: weak, published credentials. Ports bind to 127.0.0.1.
+#
+#   host (127.0.0.1)
+#     :2201 jump      key only         -> back net -> target   (password)        -> tmux
+#                                                   -> jump2    (key only)
+#                                                        -> back2 net -> target2 (password)   [2-hop chain]
+#     :2202 password  password auth, tmux
+#     :2203 keyonly   key only (ed25519 / rsa / ecdsa / passphrase-protected), tmux
+#     :2204 totp      keyboard-interactive: password, then TOTP (PAM google-authenticator)
+#     :2205 kbdmulti  keyboard-interactive: two prompts in one round, then a second round
+
+x-lab: &lab
+  build: .
+  volumes:
+    - ./keys:/lab/keys:ro
+    - ./hostkeys:/lab/hostkeys:ro
+  restart: unless-stopped
+
+services:
+  jump:
+    <<: *lab
+    hostname: jump
+    environment: { LAB_USER: jumper, LAB_AUTH: key, LAB_HOSTKEY: jump, LAB_KEYS: jump_authorized_keys }
+    ports: ["127.0.0.1:2201:22"]
+    networks: [front, back]
+
+  target:
+    <<: *lab
+    hostname: target
+    environment: { LAB_USER: dev, LAB_PASSWORD: target-pass, LAB_AUTH: password, LAB_HOSTKEY: target, LAB_LARGE_FILE: 1 }
+    networks: [back]
+
+  jump2:
+    <<: *lab
+    hostname: jump2
+    environment: { LAB_USER: jumper2, LAB_AUTH: key, LAB_HOSTKEY: jump2 }
+    networks: [back, back2]
+
+  target2:
+    <<: *lab
+    hostname: target2
+    environment: { LAB_USER: deep, LAB_PASSWORD: target2-pass, LAB_AUTH: password, LAB_HOSTKEY: target2 }
+    networks: [back2]
+
+  password:
+    <<: *lab
+    hostname: password
+    environment: { LAB_USER: test, LAB_PASSWORD: test-pass, LAB_AUTH: password, LAB_HOSTKEY: password, LAB_LARGE_FILE: 1 }
+    ports: ["127.0.0.1:2202:22"]
+    networks: [front]
+
+  keyonly:
+    <<: *lab
+    hostname: keyonly
+    environment: { LAB_USER: keyuser, LAB_AUTH: key, LAB_HOSTKEY: "${KEYONLY_HOSTKEY:-keyonly}" }
+    ports: ["127.0.0.1:2203:22"]
+    networks: [front]
+
+  totp:
+    <<: *lab
+    hostname: totp
+    environment:
+      LAB_USER: totpuser
+      LAB_PASSWORD: totp-pass
+      LAB_AUTH: totp
+      LAB_HOSTKEY: totp
+      LAB_TOTP_SECRET: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+    ports: ["127.0.0.1:2204:22"]
+    networks: [front]
+
+  kbdmulti:
+    build: ./kbd-multi
+    hostname: kbdmulti
+    ports: ["127.0.0.1:2205:22"]
+    networks: [front]
+    restart: unless-stopped
+
+networks:
+  front: {}
+  back: { internal: true }
+  back2: { internal: true }
