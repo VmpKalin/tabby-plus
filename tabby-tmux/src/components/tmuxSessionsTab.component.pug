@@ -1,0 +1,62 @@
+.tmux-panel
+    .d-flex.align-items-center.mb-4
+        h3.m-0(translate) tmux sessions
+        button.btn.btn-secondary.ms-auto((click)='refresh()', [disabled]='tmux.refreshing')
+            i.fas.fa-sync([class.fa-spin]='tmux.refreshing')
+            span.ms-2(translate) Refresh
+
+    .text-muted(*ngIf='!states.length && !tmux.refreshing')
+        div(translate) No hosts to show yet.
+        div(translate) Sessions are listed for SSH hosts you are connected to, for running WSL distributions and for tmux on this computer.
+
+    .tmux-host.mb-4(*ngFor='let state of states; trackBy: trackHost')
+        .d-flex.align-items-center.mb-2
+            i.me-2([class]='hostIcon(state)')
+            strong {{state.host.label}}
+            span.text-muted.ms-2(*ngIf='state.host.detail') {{state.host.detail}}
+            i.fas.fa-circle-notch.fa-spin.text-muted.ms-2(*ngIf='state.loading')
+            button.btn.btn-sm.btn-secondary.ms-auto(
+                *ngIf='state.status !== "no-tmux"',
+                (click)='create(state)',
+                [disabled]='busy !== null',
+            )
+                i.fas.fa-plus
+                span.ms-2(translate) New session
+
+        .list-group
+            .list-group-item.text-muted(*ngIf='!state.sessions.length && state.status === "no-tmux"', translate) tmux is not installed on this host
+            .list-group-item.text-muted(*ngIf='!state.sessions.length && state.status === "no-server"', translate) No sessions
+            .list-group-item.text-muted(*ngIf='!state.sessions.length && state.status === "ok" && state.loading', translate) Loading
+            .list-group-item.text-danger(*ngIf='state.status === "error"') {{state.message}}
+
+            .list-group-item.d-flex.align-items-center(*ngFor='let session of state.sessions; trackBy: trackSession')
+                .me-auto.tmux-session-info
+                    .d-flex.align-items-center
+                        .tmux-session-name {{session.name}}
+                        .badge.text-bg-success.ms-2(*ngIf='session.attachedClients > 0', translate) attached
+                        .badge.text-bg-secondary.ms-2(*ngIf='session.attachedClients === 0', translate) detached
+                        .badge.text-bg-info.ms-2(*ngIf='isOpenInTab(state, session)', translate) open in a tab
+                    .text-muted
+                        span {{session.windows}}&nbsp;
+                        span(*ngIf='session.windows === 1', translate) window
+                        span(*ngIf='session.windows !== 1', translate) windows
+                        span(*ngIf='session.lastActivity') &nbsp;·&nbsp;{{age(session.lastActivity)}}
+                button.btn.btn-sm.btn-primary.ms-2(
+                    (click)='attach(state, session)',
+                    [disabled]='busy !== null',
+                )
+                    i.fas.fa-plug
+                    span.ms-2(*ngIf='!isOpenInTab(state, session)', translate) Attach
+                    span.ms-2(*ngIf='isOpenInTab(state, session)', translate) Show
+                button.btn.btn-sm.btn-secondary.ms-2(
+                    (click)='rename(state, session)',
+                    [disabled]='busy !== null',
+                    [title]='"Rename"|translate',
+                )
+                    i.fas.fa-pen
+                button.btn.btn-sm.btn-danger.ms-2(
+                    (click)='kill(state, session)',
+                    [disabled]='busy !== null',
+                    [title]='"Kill session"|translate',
+                )
+                    i.fas.fa-trash

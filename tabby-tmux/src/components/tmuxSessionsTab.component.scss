@@ -1,0 +1,25 @@
+:host {
+    display: flex;
+    flex: auto;
+    flex-direction: column;
+    min-width: 0;
+    overflow-y: auto;
+}
+
+.tmux-panel {
+    width: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 25px 30px;
+}
+
+.tmux-session-info {
+    min-width: 0;
+}
+
+.tmux-session-name {
+    // Names are free text and can be long; keep the buttons on screen
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+}
