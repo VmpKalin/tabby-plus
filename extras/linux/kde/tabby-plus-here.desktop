@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Service
+# Plasma 5 needs the service type; Plasma 6 ignores it
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=inode/directory;
+Actions=openInTabbyPlus;
+X-KDE-Priority=TopLevel
+
+[Desktop Action openInTabbyPlus]
+Name=Open Tabby Plus here
+Name[de]=Tabby Plus hier öffnen
+Name[ru]=Открыть Tabby Plus здесь
+Icon=tabby-plus
+Exec=tabby-plus open %f

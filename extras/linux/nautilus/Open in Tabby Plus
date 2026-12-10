@@ -1,0 +1,22 @@
+#!/bin/sh
+# Nautilus (GNOME Files) script: opens a Tabby Plus terminal in the selected folder, in the
+# folder of the selected file, or in the folder being viewed when nothing is selected.
+# Install: see extras/linux/README.md
+
+TABBY_PLUS_BIN=${TABBY_PLUS_BIN:-tabby-plus}
+
+dir=
+if [ -n "$NAUTILUS_SCRIPT_SELECTED_FILE_PATHS" ]; then
+    # One path per line; only the first is used
+    first=$(printf '%s\n' "$NAUTILUS_SCRIPT_SELECTED_FILE_PATHS" | head -n 1)
+    if [ -d "$first" ]; then
+        dir=$first
+    elif [ -e "$first" ]; then
+        dir=$(dirname -- "$first")
+    fi
+fi
+
+# Nautilus starts scripts in the folder being viewed (local folders only)
+[ -n "$dir" ] || dir=$PWD
+
+exec "$TABBY_PLUS_BIN" open "$dir"

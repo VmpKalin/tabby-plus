@@ -1,0 +1,7 @@
+[Nemo Action]
+Name=Open Tabby Plus here
+Comment=Open a Tabby Plus terminal in this folder
+Exec=tabby-plus open %F
+Icon-Name=tabby-plus
+Selection=s
+Extensions=dir;
