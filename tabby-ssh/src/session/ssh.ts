@@ -9,7 +9,6 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import { ConfigService, FileProvidersService, NotificationsService, PromptModalComponent, LogService, Logger, TranslateService, Platform, HostAppService } from 'tabby-core'
 import { Socket } from 'net'
 import { Subject, Observable } from 'rxjs'
-import { HostKeyPromptModalComponent } from '../components/hostKeyPromptModal.component'
 import { PasswordStorageService } from '../services/passwordStorage.service'
 import { SSHKnownHostsService } from '../services/sshKnownHosts.service'
 import { SFTPSession } from './sftp'
@@ -606,25 +605,18 @@ export class SSHSession {
     private async verifyHostKey (key: russh.SshPublicKey): Promise<boolean> {
         this.emitServiceMessage('Host key fingerprint:')
         this.emitServiceMessage(colors.white.bgBlack(` ${key.algorithm()} `) + colors.bgBlackBright(' ' + key.fingerprint() + ' '))
-        if (!this.config.store.ssh.verifyHostKeys) {
-            return true
+        // The name and port the user asked for - also behind a jump host or proxy, where the
+        // transport is a forwarded channel: each hop is checked under its own real address,
+        // as OpenSSH does with ProxyJump.
+        const verdict = await this.knownHosts.verify(
+            (this.profile.options.host || '').trim(),
+            this.profile.options.port ?? 22,
+            key.bytes(),
+        )
+        for (const message of verdict.messages) {
+            this.emitServiceMessage(message.level === 'error' ? colors.black.bgRed(' ! ') + ' ' + colors.red(message.text) : message.text)
         }
-        const selector = {
-            host: this.profile.options.host,
-            port: this.profile.options.port ?? 22,
-            type: key.algorithm(),
-        }
-
-        const keyDigest = crypto.createHash('sha256').update(key.bytes()).digest('base64')
-
-        const knownHost = this.profile.options.host ? this.knownHosts.getFor(selector) : null
-        if (!knownHost || knownHost.digest !== keyDigest) {
-            const modal = this.ngbModal.open(HostKeyPromptModalComponent)
-            modal.componentInstance.selector = selector
-            modal.componentInstance.digest = keyDigest
-            return modal.result.catch(() => false)
-        }
-        return true
+        return verdict.accepted
     }
 
     emitServiceMessage (msg: string): void {

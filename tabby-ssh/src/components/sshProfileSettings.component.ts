@@ -38,7 +38,7 @@ export class SSHProfileSettingsComponent implements ProfileSettingsComponent<SSH
     ) { }
 
     async ngOnInit () {
-        this.jumpHosts = (await this.profilesService.getProfiles({ includeBuiltin: false })).filter(x => x.type === 'ssh' && x !== this.profile)
+        this.jumpHosts = (await this.profilesService.getProfiles()).filter(x => x.type === 'ssh' && !x.isTemplate && x.id !== this.profile.id)
         this.jumpHosts.sort(firstBy(x => this.getJumpHostLabel(x)))
 
         for (const k of Object.values(SSHAlgorithmType)) {

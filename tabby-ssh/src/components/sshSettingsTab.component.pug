@@ -62,3 +62,97 @@ h3 SSH
     )
 
 .alert.alert-info(translate) SSH connection management is now done through the "Profiles & connections" tab
+
+h3.mt-4(translate) Known hosts
+
+.form-line
+    .header
+        .title(translate) Known hosts file
+        .description(translate) Host keys you accept are saved to this file in OpenSSH format. Leave empty for the default.
+    input.form-control(
+        type='text',
+        [placeholder]='knownHostsService.userFilePath',
+        [(ngModel)]='config.store.ssh.knownHostsFile',
+        (ngModelChange)='config.save(); refreshKnownHosts()',
+    )
+
+.form-line
+    .header
+        .title(translate) Hash host names in new entries
+        .description(translate) Saved entries do not reveal which hosts you connect to. Existing entries are not changed.
+    toggle(
+        [(ngModel)]='config.store.ssh.hashKnownHosts',
+        (ngModelChange)='config.save()',
+    )
+
+.alert.alert-warning(*ngIf='!config.store.ssh.verifyHostKeys', translate) Host key verification is turned off: unknown hosts are accepted without asking and a changed host key only produces a warning.
+
+.alert.alert-danger(*ngIf='knownHostsError') {{knownHostsError}}
+
+.d-flex.align-items-center.mb-2
+    input.form-control(
+        type='search',
+        [placeholder]='"Filter by host, key type or fingerprint"|translate',
+        [(ngModel)]='knownHostsFilter',
+        (ngModelChange)='filterKnownHosts()',
+    )
+    button.btn.btn-secondary.ms-2((click)='refreshKnownHosts()', [title]='"Reload"|translate')
+        i.fas.fa-fw.fa-rotate
+
+.text-muted.mb-3(*ngIf='!knownHosts.length && !knownHostsError', translate) No host keys saved yet.
+
+.list-group.mb-3(*ngIf='visibleKnownHosts.length')
+    .list-group-item.d-flex.align-items-center(*ngFor='let item of visibleKnownHosts')
+        .me-3(style='min-width: 0')
+            .d-flex.align-items-center.flex-wrap
+                strong.me-2(*ngIf='!item.hashed') {{item.hosts}}
+                em.me-2.text-muted(*ngIf='item.hashed', translate) (hashed host name)
+                .badge.text-bg-secondary.me-2 {{item.keyType}}
+                .badge.text-bg-danger.me-2(*ngIf='item.marker === "revoked"', translate) revoked
+                .badge.text-bg-info.me-2(*ngIf='item.marker === "cert-authority"', translate) certificate authority (not used)
+            code {{item.fingerprint}}
+            .text-muted
+                span {{describeKnownHostSource(item)}}
+                span.ms-2(*ngIf='item.comment') {{item.comment}}
+        button.btn.btn-outline-danger.ms-auto.flex-shrink-0(
+            *ngIf='item.removable',
+            (click)='forgetKnownHost(item)',
+            translate
+        ) Forget
+
+.text-muted.mb-3(*ngIf='hiddenKnownHosts > 0', translate='{count} more entries. Use the filter to find them.', [translateParams]='{count: hiddenKnownHosts}')
+
+h3.mt-4(translate) Hosts from ~/.ssh/config
+
+.form-line
+    .header
+        .title(translate) Import hosts from the OpenSSH config file
+        .description(translate) Linked hosts follow the file and are read-only. Copy a host to your profiles to edit it.
+    select.form-control(
+        [(ngModel)]='config.store.ssh.configImport',
+        (ngModelChange)='setConfigImport()',
+    )
+        option(value='linked', translate) Linked
+        option(value='off', translate) Off
+
+ng-container(*ngIf='importedProfiles.length')
+    .d-flex.align-items-center.mb-2
+        .text-muted(translate) Copies are editable and independent of the file. Copying again updates only what you have not changed.
+        button.btn.btn-secondary.ms-auto.flex-shrink-0((click)='copyImported(importedProfiles)', translate) Copy all imported hosts
+
+    .list-group.mb-3
+        .list-group-item.d-flex.align-items-center(*ngFor='let profile of importedProfiles')
+            .me-3(style='min-width: 0')
+                strong.me-2 {{profile.name}}
+                span.text-muted {{describeImported(profile)}}
+                .badge.text-bg-success.ms-2(*ngIf='copiedIds.has(profile.id!)', translate) copied
+            button.btn.btn-outline-secondary.ms-auto.flex-shrink-0(
+                *ngIf='!copiedIds.has(profile.id!)',
+                (click)='copyImported([profile])',
+                translate
+            ) Copy to my profiles
+            button.btn.btn-outline-secondary.ms-auto.flex-shrink-0(
+                *ngIf='copiedIds.has(profile.id!)',
+                (click)='copyImported([profile])',
+                translate
+            ) Update copy
