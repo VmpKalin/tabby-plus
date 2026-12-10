@@ -47,6 +47,12 @@ class CompletionObserver {
 export class AppService {
     tabs: BaseTabComponent[] = []
 
+    /**
+     * Tabs that keep running without a tab header (see [[detachTab]]).
+     * Their tab bodies stay mounted, so sessions and terminals are untouched.
+     */
+    detachedTabs: BaseTabComponent[] = []
+
     get activeTab (): BaseTabComponent|null { return this._activeTab ?? null }
 
     /** Tabs ordered by last use, most-recent first */
@@ -64,6 +70,8 @@ export class AppService {
     private mruTraversing = false
     /** Set to true inside nextMRUTab/previousMRUTab so selectTab() skips the MRU update */
     private skipMRUUpdate = false
+    /** True while tabClosed$ is being emitted for a tab that was detached */
+    private closingDetachedTab = false
 
     private activeTabChange = new Subject<BaseTabComponent|null>()
     private tabsChanged = new Subject<void>()
@@ -123,7 +131,9 @@ export class AppService {
         })
 
         this.tabClosed$.subscribe(async () => {
-            if (!this.tabs.length && this.config.store.appearance.lastTabClosesWindow) {
+            // Detached tabs are still running: neither the last visible tab going away
+            // nor a detached tab ending on its own may take the window with it
+            if (!this.tabs.length && !this.detachedTabs.length && !this.closingDetachedTab && this.config.store.appearance.lastTabClosesWindow) {
                 try {
                     await this.tabRecovery.saveTabs(this.tabs)
                 } catch (error) {
@@ -160,9 +170,13 @@ export class AppService {
         })
 
         tab.destroyed$.subscribe(() => {
+            const wasDetached = this.detachedTabs.includes(tab)
+            this.detachedTabs = this.detachedTabs.filter(x => x !== tab)
             this.removeTab(tab)
             this.tabRemoved.next(tab)
+            this.closingDetachedTab = wasDetached
             this.tabClosed.next(tab)
+            this.closingDetachedTab = false
         })
 
         if (tab instanceof SplitTabComponent) {
@@ -185,6 +199,36 @@ export class AppService {
         if (tab === this._activeTab) {
             this.selectTab(this.tabs[newIndex])
         }
+        this.tabsChanged.next()
+    }
+
+    /**
+     * Takes a top-level tab out of the tab bar without closing it. It is no longer part
+     * of [[tabs]] (so it is not selectable, reorderable or saved for recovery), but it
+     * stays alive and is still closed with the window. Bring it back with [[attachTab]].
+     */
+    detachTab (tab: BaseTabComponent): void {
+        if (!this.tabs.includes(tab)) {
+            return
+        }
+        this.detachedTabs.push(tab)
+        this.removeTab(tab)
+    }
+
+    /**
+     * Puts a tab detached with [[detachTab]] back into the tab bar and selects it
+     */
+    attachTab (tab: BaseTabComponent, index: number|null = null): void {
+        if (!this.detachedTabs.includes(tab)) {
+            return
+        }
+        this.detachedTabs = this.detachedTabs.filter(x => x !== tab)
+        if (index !== null) {
+            this.tabs.splice(index, 0, tab)
+        } else {
+            this.tabs.push(tab)
+        }
+        this.selectTab(tab)
         this.tabsChanged.next()
     }
 
@@ -544,12 +588,13 @@ export class AppService {
      * Attempts to close all tabs, returns false if one of the tabs blocked closure
      */
     async closeAllTabs (): Promise<boolean> {
-        for (const tab of this.tabs) {
+        const tabs = [...this.tabs, ...this.detachedTabs]
+        for (const tab of tabs) {
             if (!await tab.canClose()) {
                 return false
             }
         }
-        for (const tab of this.tabs) {
+        for (const tab of tabs) {
             tab.destroy(true)
         }
         return true
