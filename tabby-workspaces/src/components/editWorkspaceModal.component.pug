@@ -1,0 +1,42 @@
+.modal-header
+    h5.m-0(translate) Edit workspace
+
+.modal-body
+    .mb-3
+        label.form-label(translate) Name
+        input.form-control(
+            type='text',
+            maxlength='80',
+            [(ngModel)]='name',
+            [class.is-invalid]='nameError'
+        )
+        .invalid-feedback(*ngIf='nameError === "empty"', translate) Enter a name
+        .invalid-feedback(*ngIf='nameError === "taken"', translate) Another workspace already has this name
+
+    label.form-label(translate) Start-up commands
+    .text-muted.small.mb-2(translate) A command is typed into the pane's shell once it has started, as if you had entered it yourself. Leave empty to just open the shell. Do not put passwords here: commands are stored in the config file as plain text.
+
+    .card.mb-2(*ngFor='let tab of tabs; let tabIndex = index')
+        .card-header.py-1.px-3.d-flex
+            .me-auto.text-truncate {{tab.title}}
+            .text-muted.small.ms-3.text-nowrap
+                span(translate) Tab
+                |  {{tabIndex + 1}}
+        .list-group.list-group-flush
+            .list-group-item(*ngFor='let pane of tab.panes')
+                .d-flex.align-items-center.small.mb-1
+                    i.fas.fa-fw.me-2([class.fa-globe]='pane.description.kind === "ssh"', [class.fa-terminal]='pane.description.kind !== "ssh"')
+                    .text-truncate.me-2 {{pane.description.profileName || pane.description.title}}
+                    .text-muted.text-truncate.me-2(*ngIf='pane.description.host') {{pane.description.host}}
+                    .text-muted.text-truncate(*ngIf='pane.description.cwd') {{pane.description.cwd}}
+                input.form-control.form-control-sm.font-monospace(
+                    *ngIf='pane.description.acceptsCommand',
+                    type='text',
+                    spellcheck='false',
+                    [placeholder]='"No command"|translate',
+                    [(ngModel)]='pane.command'
+                )
+
+.modal-footer
+    button.btn.btn-primary((click)='save()', [disabled]='!!nameError', translate) Save
+    button.btn.btn-secondary((click)='cancel()', translate) Cancel

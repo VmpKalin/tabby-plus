@@ -1,0 +1,13 @@
+.activity-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-right: 12px;
+    border-radius: 50%;
+    border: 1px solid rgba(128, 128, 128, .6);
+
+    &.attention {
+        border-color: var(--bs-warning);
+        background: var(--bs-warning);
+    }
+}
