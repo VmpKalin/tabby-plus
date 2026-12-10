@@ -32,7 +32,7 @@ const MESSAGES: Record<ErrorKind, string> = {
 const FAILURE_HINTS: Partial<Record<Operation, string>> = {
     write: 'The server reported a failure while writing. The disk may be full or a quota exceeded',
     mkdir: 'The server could not create the folder. It may already exist',
-    delete: 'The server could not delete this. A folder must be empty first',
+    'delete': 'The server could not delete this. A folder must be empty first',
     rename: 'The server could not rename this. The new name may already be taken',
 }
 

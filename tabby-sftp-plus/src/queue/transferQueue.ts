@@ -100,7 +100,7 @@ export interface QueueOptions {
     /** Called after every state change (not on progress: poll `stats()` for that) */
     onChange?: () => void
     /** Turns what a runner threw into the text stored in `job.error` */
-    describeError?: (error: unknown) => string
+    describeError?: (error: unknown, job: TransferJob<any>) => string
 }
 
 export interface QueueStats {
@@ -125,12 +125,14 @@ interface Running {
  * injected `runner`, which makes the scheduling, cancellation and retry rules testable alone.
  */
 export class TransferQueue<T> {
-    readonly jobs: TransferJob<T>[] = []
+    jobs: TransferJob<T>[] = []
     paused = false
     private concurrency: number
     private now: () => number
     private running = new Map<number, Running>()
     private nextId = 1
+    /** No job before this index is queued: keeps starting the next job cheap in a long list */
+    private scanFrom = 0
     private idleWaiters: (() => void)[] = []
 
     constructor (private runner: JobRunner<T>, private options: QueueOptions = {}) {
@@ -157,7 +159,10 @@ export class TransferQueue<T> {
             speed: 0,
             attempts: 0,
         }))
-        this.jobs.push(...added)
+        // Not push(...added): a folder can bring more jobs than a call can take arguments
+        for (const job of added) {
+            this.jobs.push(job)
+        }
         this.changed()
         this.pump()
         return added
@@ -221,8 +226,8 @@ export class TransferQueue<T> {
 
     /** Drops done, skipped, cancelled and failed jobs from the list */
     clearFinished (): void {
-        const keep = this.jobs.filter(x => x.state === 'queued' || x.state === 'active')
-        this.jobs.splice(0, this.jobs.length, ...keep)
+        this.jobs = this.jobs.filter(x => x.state === 'queued' || x.state === 'active')
+        this.scanFrom = 0
         this.changed()
     }
 
@@ -284,6 +289,7 @@ export class TransferQueue<T> {
             return false
         }
         job.state = 'queued'
+        this.scanFrom = 0
         job.error = undefined
         job.note = undefined
         job.transferred = 0
@@ -293,10 +299,11 @@ export class TransferQueue<T> {
 
     private pump (): void {
         if (!this.paused) {
-            for (const job of this.jobs) {
-                if (this.running.size >= this.concurrency) {
-                    break
-                }
+            while (this.scanFrom < this.jobs.length && this.jobs[this.scanFrom].state !== 'queued') {
+                this.scanFrom++
+            }
+            for (let i = this.scanFrom; i < this.jobs.length && this.running.size < this.concurrency; i++) {
+                const job = this.jobs[i]
                 if (job.state === 'queued' && !this.running.has(job.id)) {
                     this.start(job)
                 }
@@ -360,7 +367,7 @@ export class TransferQueue<T> {
             if (job.state === 'done') {
                 job.transferred = job.size
             } else if (job.state === 'failed') {
-                job.error = this.options.describeError?.(error) ?? (error instanceof Error ? error.message : String(error))
+                job.error = this.options.describeError?.(error, job) ?? (error instanceof Error ? error.message : String(error))
             } else if (job.state === 'skipped' && error instanceof Error && error.message !== 'Skipped') {
                 job.note = error.message
             }
@@ -368,12 +375,8 @@ export class TransferQueue<T> {
             this.pump()
         }
 
-        let promise: Promise<void>
-        try {
-            promise = this.runner(job, context)
-        } catch (error) {
-            promise = Promise.reject(error)
-        }
+        // Wrapped so that a runner throwing synchronously fails its job like any other error
+        const promise = (async () => this.runner(job, context))()
         promise.then(
             () => finish('done'),
             error => {

@@ -282,6 +282,17 @@ describe('TransferQueue', () => {
         assert.equal(idle, true)
     })
 
+    it('gets through a very large batch without slowing down as the list grows', async () => {
+        const queue = new TransferQueue<number>(async () => undefined, { concurrency: 4 })
+        const started = Date.now()
+        queue.add(Array.from({ length: 200_000 }, (_, i) => ({ name: `f${i}`, size: 1, payload: i })))
+        await queue.whenIdle()
+        assert.equal(queue.stats().counts.done, 200_000)
+        assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`)
+        queue.clearFinished()
+        assert.equal(queue.jobs.length, 0)
+    })
+
     it('notifies onChange on state changes', async () => {
         const h = harness(1)
         const before = h.changes()

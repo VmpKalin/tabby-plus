@@ -18,14 +18,14 @@ export interface ExecChannel {
  */
 export function drainExecChannel (channel: ExecChannel, onData: (chunk: Uint8Array) => void, signal?: CancelSignal): Promise<void> {
     return new Promise((resolve, reject) => {
-        let settled = false
+        const state = { settled: false }
         const subscriptions: { unsubscribe: () => void }[] = []
         let unregister: (() => void)|undefined = undefined
         const settle = (error?: unknown): void => {
-            if (settled) {
+            if (state.settled) {
                 return
             }
-            settled = true
+            state.settled = true
             unregister?.()
             // Unsubscribing synchronously inside a subscriber's own callback is fine for rxjs
             for (const subscription of subscriptions) {
@@ -39,7 +39,7 @@ export function drainExecChannel (channel: ExecChannel, onData: (chunk: Uint8Arr
         }
         subscriptions.push(channel.data$.subscribe({
             next: chunk => {
-                if (!settled) {
+                if (!state.settled) {
                     onData(chunk)
                 }
             },
@@ -54,7 +54,7 @@ export function drainExecChannel (channel: ExecChannel, onData: (chunk: Uint8Arr
             channel.close().catch(() => null)
             settle(new TransferCancelled())
         })
-        if (settled) {
+        if (state.settled) {
             // The channel had already closed when we subscribed
             unregister?.()
         }

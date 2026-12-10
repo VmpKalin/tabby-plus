@@ -82,7 +82,7 @@ async function localStat (path: string): Promise<{ size: number, isDirectory: bo
         const stat = await fs.stat(path)
         return { size: stat.size, isDirectory: stat.isDirectory(), modified: stat.mtimeMs }
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        if ((error as { code?: string }).code === 'ENOENT') {
             return null
         }
         throw error

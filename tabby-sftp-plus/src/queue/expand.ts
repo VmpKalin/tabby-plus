@@ -51,13 +51,14 @@ export async function expandItems (
     const pending: { entry: FileEntry, targetDirectory: string, prefix: string, top: boolean }[] =
         items.map(entry => ({ entry, targetDirectory, prefix: '', top: true }))
 
-    for (let i = 0; i < pending.length; i++) {
+    // The list grows while it is walked: breadth-first without recursion
+    for (const item of pending) {
         if (options.isCancelled?.()) {
             throw new Error('Cancelled')
         }
-        const { entry, prefix, top } = pending[i]
+        const { entry, prefix, top } = item
         const name = targetName(entry.name)
-        const target = options.joinTarget(pending[i].targetDirectory, name)
+        const target = options.joinTarget(item.targetDirectory, name)
         const displayName = prefix + name
 
         if (entry.broken) {
@@ -75,13 +76,10 @@ export async function expandItems (
         }
 
         plan.directories.push(target)
-        let children: FileEntry[]
-        try {
-            children = await source.list(entry.path)
-        } catch (error) {
+        const children = await source.list(entry.path).catch(error => {
             plan.skipped.push({ path: entry.path, reason: error instanceof Error ? error.message : String(error) })
-            continue
-        }
+            return []
+        })
         for (const child of children) {
             pending.push({ entry: child, targetDirectory: target, prefix: `${displayName}/`, top: false })
         }
