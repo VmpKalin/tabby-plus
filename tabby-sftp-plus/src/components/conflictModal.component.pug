@@ -1,0 +1,33 @@
+.modal-header
+    h5.modal-title(*ngIf='info.targetSize !== null', translate) File already exists
+    h5.modal-title(*ngIf='info.targetSize === null', translate) Unfinished transfer found
+
+.modal-body
+    .mb-3.text-break
+        strong {{info.name}}
+    table.table.table-sm.mb-3
+        tbody
+            tr
+                td(*ngIf='info.direction === "upload"', translate) Local file
+                td(*ngIf='info.direction === "download"', translate) Remote file
+                td {{sourceText}}
+            tr(*ngIf='info.targetSize !== null')
+                td(translate) Existing file
+                td {{targetText}}
+            tr(*ngIf='info.partSize !== null')
+                td(translate) Partial file (.part)
+                td {{partText}}
+    .text-muted.mb-3(*ngIf='has("resume")', translate) Resume continues the partial file. Only do this if the source has not changed since the transfer was interrupted.
+    checkbox(
+        *ngIf='remaining > 0',
+        [(ngModel)]='applyToAll',
+        [text]='"Apply to all remaining conflicts"|translate'
+    )
+
+.modal-footer
+    button.btn.btn-primary(*ngIf='has("resume")', (click)='choose("resume")', translate) Resume
+    button.btn.btn-warning(*ngIf='has("overwrite") && info.targetSize !== null', (click)='choose("overwrite")', translate) Overwrite
+    button.btn.btn-warning(*ngIf='has("overwrite") && info.targetSize === null', (click)='choose("overwrite")', translate) Start over
+    button.btn.btn-secondary(*ngIf='has("rename")', (click)='choose("rename")', translate) Keep both
+    button.btn.btn-secondary(*ngIf='has("skip")', (click)='choose("skip")', translate) Skip
+    button.btn.btn-outline-secondary((click)='cancel()', translate) Cancel

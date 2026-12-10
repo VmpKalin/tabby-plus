@@ -1,0 +1,69 @@
+.queue-header
+    button.btn.btn-sm.btn-link((click)='collapsed = !collapsed; render()', [title]='"Show or hide the transfer list"|translate')
+        i.fas([class.fa-chevron-down]='!collapsed', [class.fa-chevron-right]='collapsed')
+    strong.me-2(translate) Transfers
+    span.summary.text-truncate(*ngIf='!scanning') {{summary}}
+    span.summary.text-truncate(*ngIf='scanning')
+        i.fas.fa-circle-notch.fa-spin.me-1
+        span {{scanning}}
+
+    .total(*ngIf='stats && stats.totalBytes > 0')
+        .bar
+            .fill([style.width.%]='totalPercent')
+        span.ms-2 {{totalPercent}}%
+        span.ms-2(*ngIf='speedText') {{speedText}}
+        span.ms-2(*ngIf='etaText', [title]='"Estimated time left"|translate') {{etaText}}
+
+    .ms-auto.d-flex.align-items-center.flex-shrink-0
+        label.me-1.mb-0(translate) Parallel
+        input.form-control.form-control-sm.concurrency(
+            type='number',
+            min='1',
+            max='8',
+            [value]='concurrency',
+            (change)='setConcurrency($any($event.target).value)',
+            (keydown)='$event.stopPropagation()',
+            [title]='"Number of files transferred at the same time"|translate'
+        )
+        button.btn.btn-sm.btn-link(
+            (click)='togglePause()',
+            [title]='(queue.paused ? "Resume the queue" : "Pause the queue (running transfers finish)")|translate'
+        )
+            i.fas([class.fa-pause]='!queue.paused', [class.fa-play]='queue.paused')
+        button.btn.btn-sm.btn-link(
+            [disabled]='!stats || !stats.pending',
+            (click)='cancelAll()',
+            [title]='"Cancel all"|translate'
+        )
+            i.fas.fa-ban
+        button.btn.btn-sm.btn-link(
+            [disabled]='!stats || !stats.counts.failed',
+            (click)='retryFailed()',
+            [title]='"Retry failed"|translate'
+        )
+            i.fas.fa-redo
+        button.btn.btn-sm.btn-link(
+            [disabled]='!stats || stats.pending === queue.jobs.length',
+            (click)='clearFinished()',
+            [title]='"Clear finished"|translate'
+        )
+            i.fas.fa-broom
+
+.viewport(#viewport, [class.collapsed]='collapsed')
+    .spacer([style.height.px]='range.totalHeight')
+        .rows([style.transform]='"translateY(" + range.offset + "px)"')
+            .job-row(*ngFor='let row of rows; trackBy: trackRow', [class]='"state-" + row.job.state')
+                i.direction([class]='row.icon')
+                .name([title]='row.job.payload.source + " -> " + row.job.payload.target') {{row.job.name}}
+                .progress-cell
+                    .bar
+                        .fill([style.width.%]='row.percent')
+                    span.percent {{row.percent}}%
+                .size {{row.sizeText}}
+                .detail([class]='row.detailClass', [title]='row.detail') {{row.detail}}
+                .actions
+                    button.btn.btn-sm.btn-link(*ngIf='row.canCancel', (click)='cancel(row.job)', [title]='"Cancel"|translate')
+                        i.fas.fa-times
+                    button.btn.btn-sm.btn-link(*ngIf='row.canRetry', (click)='retry(row.job)', [title]='"Retry"|translate')
+                        i.fas.fa-redo
+    .empty(*ngIf='!queue.jobs.length', translate) No transfers yet. Select files and press F5, or drag them to the other side.

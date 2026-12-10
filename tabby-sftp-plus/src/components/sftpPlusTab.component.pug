@@ -1,0 +1,58 @@
+.tab-toolbar
+    i.fas.fa-xs.fa-circle.me-2([class.text-success]='connected', [class.text-danger]='!connected')
+    strong.me-3 {{sshTab.profile.options.user}}@{{host}}
+    span.text-muted.hints(translate) F5 copy · F2 rename · F7 new folder · Del delete · Tab switch pane
+    button.btn.btn-sm.btn-link.ms-auto(*ngIf='!connected && !sshTabClosed', [disabled]='connecting', (click)='reconnect()')
+        i.fas.fa-redo.me-1
+        span(translate) Reconnect
+
+.panes
+    sftp-plus-pane(
+        #localPane,
+        [fs]='localFs',
+        [title]='"Local"|translate',
+        [active]='activeSide === "local"',
+        [showHidden]='showHidden',
+        [copyLabel]='"Upload"|translate',
+        [canCopy]='connected',
+        (showHiddenChange)='setShowHidden($event)',
+        (activated)='activate("local")',
+        (switchPane)='switchSide()',
+        (copyRequested)='copyToOtherSide("local", $event)',
+        (dragStarted)='onDragStarted("local", $event)',
+        (dropped)='onDropped("local", $event)'
+    )
+    sftp-plus-pane(
+        #remotePane,
+        [fs]='remoteFs',
+        [title]='host',
+        [active]='activeSide === "remote"',
+        [showHidden]='showHidden',
+        [copyLabel]='"Download"|translate',
+        [canEditLocally]='true',
+        [unavailable]='connecting ? ("Connecting..."|translate) : remoteMessage',
+        (showHiddenChange)='setShowHidden($event)',
+        (activated)='activate("remote")',
+        (switchPane)='switchSide()',
+        (copyRequested)='copyToOtherSide("remote", $event)',
+        (dragStarted)='onDragStarted("remote", $event)',
+        (dropped)='onDropped("remote", $event)',
+        (editRequested)='editLocally($event)'
+    )
+        .mt-3(*ngIf='!connecting')
+            div(*ngIf='!sshTabClosed')
+                .text-muted.mb-2(translate) Reconnect to continue. Queued transfers wait, and interrupted ones can be resumed with "Retry".
+                button.btn.btn-primary.me-2((click)='reconnect()')
+                    i.fas.fa-redo.me-1
+                    span(translate) Reconnect
+                button.btn.btn-secondary((click)='closeTab()', translate) Close
+            div(*ngIf='sshTabClosed')
+                .text-muted.mb-2(translate) The SSH tab this browser belonged to was closed. Open the SFTP browser again from a connected SSH tab.
+                button.btn.btn-secondary((click)='closeTab()', translate) Close
+
+sftp-plus-queue(
+    [queue]='queue',
+    [concurrency]='concurrency',
+    [scanning]='scanning',
+    (concurrencyChange)='setConcurrency($event)'
+)

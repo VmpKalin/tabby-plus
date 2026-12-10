@@ -42,7 +42,7 @@ export class SFTPDeleteModalComponent extends BaseComponent {
             }
             await this.sftp.rmdir(file.fullPath)
         } else {
-            this.sftp.unlink(file.fullPath)
+            await this.sftp.unlink(file.fullPath)
         }
     }
 }
