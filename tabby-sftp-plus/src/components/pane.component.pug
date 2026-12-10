@@ -1,0 +1,133 @@
+.pane-toolbar
+    strong.pane-title {{title}}
+    button.btn.btn-sm.btn-link([disabled]='!fs || isRoot', (click)='goUp()', [title]='"Up (Backspace)"|translate')
+        i.fas.fa-level-up-alt
+    button.btn.btn-sm.btn-link([disabled]='!fs', (click)='goHome()', [title]='"Home folder"|translate')
+        i.fas.fa-home
+    button.btn.btn-sm.btn-link([disabled]='!fs', (click)='refresh()', [title]='"Refresh (Ctrl+R)"|translate')
+        i.fas.fa-sync-alt
+    button.btn.btn-sm.btn-link([disabled]='!writable', (click)='createFolder()', [title]='"New folder (F7)"|translate')
+        i.fas.fa-folder-plus
+    button.btn.btn-sm.btn-link(
+        [disabled]='!fs',
+        [class.active]='showFilter',
+        (click)='toggleFilter()',
+        [title]='"Filter (Ctrl+F)"|translate'
+    )
+        i.fas.fa-filter
+    button.btn.btn-sm.btn-link(
+        [disabled]='!fs',
+        [class.active]='showHidden',
+        (click)='toggleHidden()',
+        [title]='"Show hidden files"|translate'
+    )
+        i.fas([class.fa-eye]='showHidden', [class.fa-eye-slash]='!showHidden')
+    button.btn.btn-sm.btn-link.ms-auto(
+        [disabled]='!fs || !canCopy || !selection.size',
+        (click)='requestCopy()',
+        [title]='copyLabel + " (F5)"'
+    )
+        i.fas.me-1([class.fa-upload]='fs?.kind === "local"', [class.fa-download]='fs?.kind !== "local"')
+        span {{copyLabel}}
+
+.path-bar
+    input.form-control.form-control-sm(
+        *ngIf='editingPath !== null',
+        #pathInput,
+        type='text',
+        spellcheck='false',
+        [(ngModel)]='editingPath',
+        (keydown.enter)='confirmPath()',
+        (keydown.escape)='editingPath = null',
+        (keydown)='$event.stopPropagation()',
+        (blur)='editingPath = null'
+    )
+    .crumbs(*ngIf='editingPath === null', (dblclick)='editPath()')
+        a.crumb((click)='navigate(rootPath)') {{rootLabel}}
+        ng-container(*ngFor='let crumb of crumbs')
+            span.separator ›
+            a.crumb((click)='navigate(crumb.path)') {{crumb.name}}
+        .flex-grow-1.align-self-stretch([title]='"Double-click to type a path"|translate')
+    button.btn.btn-sm.btn-link(
+        *ngIf='editingPath === null',
+        [disabled]='!fs',
+        (click)='editPath()',
+        [title]='"Edit path"|translate'
+    )
+        i.fas.fa-pen
+
+.filter-bar(*ngIf='showFilter')
+    input.form-control.form-control-sm(
+        #filterInput,
+        type='text',
+        spellcheck='false',
+        [placeholder]='"Filter by name"|translate',
+        [(ngModel)]='filterText',
+        (ngModelChange)='onFilterChange()',
+        (keydown.escape)='toggleFilter()',
+        (keydown.enter)='focus()',
+        (keydown.arrowdown)='focus()',
+        (keydown)='$event.stopPropagation()'
+    )
+
+.columns
+    .cell.name((click)='sortBy("name")')
+        span(translate) Name
+        i.fas.ms-1(*ngIf='order.column === "name"', [class.fa-caret-up]='order.ascending', [class.fa-caret-down]='!order.ascending')
+    .cell.size((click)='sortBy("size")')
+        span(translate) Size
+        i.fas.ms-1(*ngIf='order.column === "size"', [class.fa-caret-up]='order.ascending', [class.fa-caret-down]='!order.ascending')
+    .cell.modified((click)='sortBy("modified")')
+        span(translate) Modified
+        i.fas.ms-1(*ngIf='order.column === "modified"', [class.fa-caret-up]='order.ascending', [class.fa-caret-down]='!order.ascending')
+    .cell.mode(*ngIf='fs?.hasModes', (click)='sortBy("mode")')
+        span(translate) Permissions
+        i.fas.ms-1(*ngIf='order.column === "mode"', [class.fa-caret-up]='order.ascending', [class.fa-caret-down]='!order.ascending')
+
+.viewport(
+    #viewport,
+    tabindex='0',
+    [class.drag-over]='dragOver',
+    (focus)='activated.emit()',
+    (keydown)='onKeyDown($event)',
+    (mousedown)='onMouseDown($event)',
+    (mouseup)='onMouseUp($event)',
+    (dblclick)='onDoubleClick($event)',
+    (contextmenu)='onContextMenu($event)',
+    (dragstart)='onDragStart($event)',
+    (dragover)='onDragOver($event)',
+    (dragleave)='onDragLeave($event)',
+    (drop)='onDrop($event)'
+)
+    .spacer([style.height.px]='range.totalHeight')
+        .rows([style.transform]='"translateY(" + range.offset + "px)"')
+            .file-row(
+                *ngFor='let item of visible; trackBy: trackRow',
+                draggable='true',
+                [attr.data-index]='item.index',
+                [class.selected]='item.selected',
+                [class.cursor]='item.cursor',
+                [class.drop-target]='item.dropTarget'
+            )
+                .cell.name([title]='item.row.entry.linkTarget ? item.row.entry.name + " -> " + item.row.entry.linkTarget : item.row.entry.name')
+                    i.icon([class]='item.row.icon')
+                    i.fas.fa-link.link-badge(*ngIf='item.row.entry.isSymlink')
+                    span.text {{item.row.entry.name}}
+                    span.link-target(*ngIf='item.row.entry.linkTarget')  → {{item.row.entry.linkTarget}}
+                .cell.size {{item.row.sizeText}}
+                .cell.modified {{item.row.modifiedText}}
+                .cell.mode(*ngIf='fs?.hasModes') {{item.row.modeText}}
+
+    .overlay(*ngIf='!fs')
+        i.fas.fa-plug.mb-2
+        div {{unavailable}}
+        ng-content
+    .overlay(*ngIf='fs && loading && !rows.length')
+        div(translate) Loading...
+    .overlay.passive(*ngIf='fs && !loading && !rows.length')
+        div(*ngIf='!filterText', translate) This folder is empty
+        div(*ngIf='filterText', translate) Nothing matches the filter
+
+.status-bar
+    span.text-truncate {{status}}
+    i.fas.fa-circle-notch.fa-spin.ms-2(*ngIf='loading')

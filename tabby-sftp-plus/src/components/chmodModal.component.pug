@@ -1,0 +1,54 @@
+.modal-header
+    h5.modal-title(translate) Permissions
+
+.modal-body
+    .mb-3.text-break(*ngIf='title')
+        strong {{title}}
+    .mb-3(*ngIf='!title') {{entries.length}} #[span(translate) items selected]
+
+    table.table.table-sm.table-borderless.mb-2
+        tbody
+            tr(*ngFor='let row of rows')
+                td {{row.label|translate}}
+                td(*ngFor='let bit of row.bits')
+                    label.form-check.mb-0
+                        input.form-check-input(
+                            type='checkbox',
+                            [checked]='isSet(bit.mask)',
+                            (change)='toggle(bit.mask)'
+                        )
+                        span.form-check-label {{bit.label|translate}}
+            tr
+                td(translate) Special
+                td(*ngFor='let bit of special')
+                    label.form-check.mb-0
+                        input.form-check-input(
+                            type='checkbox',
+                            [checked]='isSet(bit.mask)',
+                            (change)='toggle(bit.mask)'
+                        )
+                        span.form-check-label {{bit.label|translate}}
+
+    .d-flex.align-items-center.mb-3
+        label.me-2(translate) Octal
+        input.form-control.form-control-sm.w-auto.me-3(
+            type='text',
+            maxlength='4',
+            size='5',
+            [class.is-invalid]='!octalValid',
+            [(ngModel)]='octal',
+            (ngModelChange)='onOctalChange()',
+            (keyup.enter)='ok()'
+        )
+        code {{preview}}
+
+    div(*ngIf='hasDirectory')
+        checkbox(
+            [(ngModel)]='recursive',
+            [text]='"Apply to everything inside folders"|translate'
+        )
+        .text-muted.small(*ngIf='recursive', translate) Folders also get execute (search) permission wherever read is granted. Symbolic links are skipped.
+
+.modal-footer
+    button.btn.btn-primary((click)='ok()', [disabled]='!octalValid', translate) Apply
+    button.btn.btn-secondary((click)='cancel()', translate) Cancel

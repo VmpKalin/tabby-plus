@@ -1,0 +1,230 @@
+// Keep in sync with ROW_HEIGHT in pane.component.ts: the virtual list relies on it
+$row-height: 26px;
+
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, .12);
+
+    &.active {
+        border-color: var(--bs-primary);
+    }
+}
+
+.pane-toolbar {
+    display: flex;
+    align-items: center;
+    flex: none;
+    padding: 2px 6px;
+
+    .pane-title {
+        margin-right: 8px;
+        white-space: nowrap;
+    }
+
+    .btn.active {
+        color: var(--bs-primary);
+    }
+}
+
+.path-bar {
+    display: flex;
+    align-items: center;
+    flex: none;
+    padding: 0 6px 4px;
+    min-height: 31px;
+
+    input {
+        flex: 1 1 0;
+    }
+}
+
+.crumbs {
+    display: flex;
+    align-items: center;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    // Long paths keep their end visible
+    justify-content: flex-start;
+
+    .crumb {
+        cursor: pointer;
+        text-decoration: none;
+        padding: 2px 4px;
+        border-radius: 3px;
+        flex: 0 1 auto;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 1.5em;
+
+        &:hover {
+            background: rgba(128, 128, 128, .2);
+        }
+    }
+
+    .separator {
+        opacity: .4;
+        flex: none;
+    }
+}
+
+.filter-bar {
+    flex: none;
+    padding: 0 6px 4px;
+}
+
+.cell {
+    flex: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding: 0 6px;
+
+    &.name {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    &.size {
+        width: 80px;
+        text-align: right;
+    }
+
+    &.modified {
+        width: 130px;
+    }
+
+    &.mode {
+        width: 95px;
+        font-family: monospace;
+    }
+}
+
+.columns {
+    display: flex;
+    flex: none;
+    // Leaves room for the list's scrollbar so that the columns line up
+    padding-right: 10px;
+    border-bottom: 1px solid rgba(128, 128, 128, .25);
+    font-size: 12px;
+    opacity: .8;
+    user-select: none;
+
+    .cell {
+        cursor: pointer;
+        padding-top: 2px;
+        padding-bottom: 2px;
+
+        &:hover {
+            background: rgba(128, 128, 128, .15);
+        }
+    }
+}
+
+.viewport {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: scroll;
+    overflow-x: hidden;
+    outline: none;
+    user-select: none;
+
+    &::-webkit-scrollbar {
+        width: 10px;
+    }
+
+    &.drag-over {
+        background: rgba(var(--bs-primary-rgb), .08);
+    }
+}
+
+.spacer {
+    position: relative;
+    overflow: hidden;
+}
+
+.rows {
+    will-change: transform;
+}
+
+.file-row {
+    display: flex;
+    align-items: center;
+    height: $row-height;
+    line-height: $row-height;
+    font-size: 13px;
+    cursor: default;
+
+    &:hover {
+        background: rgba(128, 128, 128, .12);
+    }
+
+    &.selected {
+        background: rgba(var(--bs-primary-rgb), .3);
+    }
+
+    &.cursor {
+        box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .5);
+    }
+
+    &.drop-target {
+        box-shadow: inset 0 0 0 2px var(--bs-primary);
+    }
+
+    .icon {
+        width: 18px;
+        text-align: center;
+        margin-right: 6px;
+    }
+
+    .link-badge {
+        font-size: 9px;
+        margin-left: -12px;
+        margin-right: 4px;
+        color: var(--bs-warning);
+    }
+
+    .link-target {
+        opacity: .5;
+    }
+
+    .size, .modified, .mode {
+        font-size: 12px;
+        opacity: .65;
+    }
+}
+
+.overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    opacity: .8;
+
+    &.passive {
+        pointer-events: none;
+        opacity: .5;
+    }
+}
+
+.status-bar {
+    display: flex;
+    align-items: center;
+    flex: none;
+    padding: 2px 8px;
+    font-size: 12px;
+    opacity: .7;
+    border-top: 1px solid rgba(128, 128, 128, .25);
+}

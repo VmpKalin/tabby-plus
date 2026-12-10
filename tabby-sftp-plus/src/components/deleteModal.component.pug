@@ -1,0 +1,21 @@
+.modal-header
+    h5.modal-title(translate) Delete permanently?
+
+.modal-body
+    ng-container(*ngIf='!running')
+        div(*ngIf='fs.kind === "remote"', translate) These items will be deleted from the server. This cannot be undone.
+        div(*ngIf='fs.kind === "local"', translate) These items will be deleted from this computer without going to the trash. This cannot be undone.
+        ul.list-unstyled.mt-3.mb-2.text-break
+            li(*ngFor='let entry of listed')
+                i.me-2([class]='entry.isDirectory ? "fas fa-folder text-info" : "far fa-file"')
+                span {{entry.name}}
+        .text-muted(*ngIf='more > 0') #[span(translate) and] {{more}} #[span(translate) more]
+        .text-warning.mt-2(*ngIf='hasFolders', translate) Folders are deleted with everything inside them.
+        .alert.alert-danger.mt-3.mb-0.text-break(*ngIf='error') {{error}}
+    ng-container(*ngIf='running')
+        label(translate) Deleting
+        .text-truncate {{current}}
+
+.modal-footer
+    button.btn.btn-danger(*ngIf='!running', (click)='confirm()', translate) Delete
+    button.btn.btn-secondary((click)='cancel()', translate) Cancel
