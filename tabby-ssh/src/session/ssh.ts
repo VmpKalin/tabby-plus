@@ -916,7 +916,12 @@ export class SSHSession {
         if (this.profile.options.agentForward) {
             await ch.requestAgentForwarding()
         }
-        await ch.requestShell()
+        if (options.remoteCommand) {
+            // exec on the PTY: nothing is typed into a shell or lands in its history
+            await ch.requestExec(options.remoteCommand)
+        } else {
+            await ch.requestShell()
+        }
         return ch
     }
 

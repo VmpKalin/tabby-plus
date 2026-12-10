@@ -42,8 +42,16 @@ export class SSHShellSession extends BaseSession {
 
         this.logger.debug('Opening shell')
 
+        const ssh = this.ssh
+        let usesRemoteCommand = false
         try {
-            this.shell = await openShellChannelForProfile(this.ssh, this.profile)
+            this.shell = await openShellChannelForProfile({
+                openShellChannel: options => {
+                    usesRemoteCommand = !!options.remoteCommand
+                    return ssh.openShellChannel(options)
+                },
+                openExecChannel: command => ssh.openExecChannel(command),
+            }, this.profile, notice => this.emitServiceMessage(notice))
         } catch (err) {
             if (err.toString().includes('Unable to request X11')) {
                 this.emitServiceMessage('    Make sure `xauth` is installed on the remote side')
@@ -80,7 +88,8 @@ export class SSHShellSession extends BaseSession {
 
         // Must run after the output subscriptions above are wired, otherwise the
         // command echo and anything the remote prints in response is dropped.
-        if (this.profile.options.cwd) {
+        // Not with tmux: the `cd` would be typed into whatever is running in the attached session
+        if (this.profile.options.cwd && !usesRemoteCommand) {
             this.changeInitialDirectory(this.profile.options.cwd)
         }
     }
