@@ -1,0 +1,48 @@
+.modal-header
+    h5.m-0(translate) Parked tabs
+
+.modal-body
+    .text-muted.text-center.p-3(*ngIf='!rows.length')
+        div(translate) No parked tabs
+        small(translate) "Park tab" in a tab's context menu keeps the tab running without showing it in the tab bar.
+
+    .list-group(*ngIf='rows.length')
+        button.list-group-item.list-group-item-action.d-flex.align-items-center(
+            *ngFor='let row of rows; trackBy: trackRow',
+            type='button',
+            (click)='unpark(row.record)'
+        )
+            .activity-dot(
+                [class.attention]='row.record.hasActivity || row.record.processDone',
+                [title]='(row.record.hasActivity || row.record.processDone ? "New output since parking" : "No new output")|translate'
+            )
+            .me-auto.text-start.overflow-hidden
+                .text-truncate {{row.record.title}}
+                .text-muted.small.text-truncate
+                    span.me-2(*ngIf='row.record.host')
+                        i.fas.fa-fw.fa-globe.me-1
+                        | {{row.record.host}}
+                    span.me-2(*ngIf='row.record.cwd')
+                        i.fas.fa-fw.fa-folder.me-1
+                        | {{row.record.cwd}}
+                    span.me-2(*ngIf='row.record.paneCount > 1') {{row.record.paneCount}} #[span(translate) panes]
+                    span.me-2(*ngIf='!row.record.live', translate) Not running - starts when unparked
+                    span.me-2(*ngIf='row.record.processDone', translate) Process finished
+            .text-muted.small.text-nowrap.ms-3.text-end
+                div
+                    span(translate) Parked
+                    |  {{row.parkedAge}}
+                div(*ngIf='row.activityAge')
+                    span(translate) Output
+                    |  {{row.activityAge}}
+            span.btn.btn-sm.btn-primary.ms-3(translate) Unpark
+            span.btn.btn-sm.btn-outline-danger.ms-2(
+                role='button',
+                [title]='"Close"|translate',
+                (click)='close(row.record, $event)'
+            )
+                i.fas.fa-times
+
+.modal-footer
+    button.btn.btn-primary(*ngIf='rows.length > 1', (click)='unparkAll()', translate) Unpark all
+    button.btn.btn-secondary((click)='dismiss()', translate) Close

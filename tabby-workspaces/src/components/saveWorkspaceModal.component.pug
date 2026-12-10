@@ -1,0 +1,45 @@
+.modal-header
+    h5.m-0(translate) Save workspace
+
+.modal-body
+    .mb-3
+        label.form-label(translate) Name
+        input.form-control(
+            type='text',
+            #input,
+            maxlength='80',
+            [(ngModel)]='name',
+            (keyup.enter)='save()'
+        )
+
+    .mb-3
+        .form-check
+            input.form-check-input#workspace-scope-all(
+                type='radio',
+                name='workspace-scope',
+                value='all',
+                [(ngModel)]='scope'
+            )
+            label.form-check-label(for='workspace-scope-all')
+                span(translate) All open tabs
+                |  ({{tabCount}})
+        .form-check
+            input.form-check-input#workspace-scope-current(
+                type='radio',
+                name='workspace-scope',
+                value='current',
+                [disabled]='!hasActiveTab',
+                [(ngModel)]='scope'
+            )
+            label.form-check-label(for='workspace-scope-current', translate) Only the current tab
+
+    checkbox(
+        [(ngModel)]='withCommands',
+        [text]='"Re-run commands when the workspace is opened"|translate'
+    )
+    .text-muted.small.mt-1(*ngIf='withCommands', translate) Only the name of the program running in each local pane can be detected, without its arguments. You can review and edit the commands in the next step.
+    .text-muted.small.mt-2(translate) Layout, profiles and working directories are saved. Parked tabs, terminal contents and passwords are not.
+
+.modal-footer
+    button.btn.btn-primary((click)='save()', [disabled]='!valid', translate) Save
+    button.btn.btn-secondary((click)='cancel()', translate) Cancel

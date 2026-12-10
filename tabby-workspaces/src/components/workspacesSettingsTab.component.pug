@@ -1,0 +1,64 @@
+.d-flex.align-items-center.mb-3
+    h3.m-0(translate) Workspaces
+    button.btn.btn-primary.ms-auto((click)='saveCurrent()')
+        i.fas.fa-fw.fa-plus
+        span(translate) Save open tabs as a workspace
+
+.text-muted.mb-3(translate) A workspace is a named set of tabs with their split layout, profiles and working directories. Opening it brings all of them back at once.
+
+.text-center.text-muted.p-4(*ngIf='!rows.length')
+    i.fas.fa-layer-group.fa-3x.m-3
+    h4.m-3(translate) No saved workspaces
+
+.list-group.mb-4(*ngIf='rows.length')
+    .list-group-item.d-flex.align-items-center.p-1.ps-3(*ngFor='let row of rows; trackBy: trackRow')
+        i.fas.fa-fw.fa-layer-group.me-3
+        .me-auto.overflow-hidden
+            .text-truncate
+                | {{row.workspace.name}}
+                span.badge.bg-success.ms-2(*ngIf='row.isOpen', translate) Open
+            .text-muted.small.text-truncate {{row.description}}
+
+        button.btn.btn-link((click)='open(row.workspace)', [ngbTooltip]='"Open"|translate')
+            i.fas.fa-fw.fa-play
+        div(ngbDropdown, container='body')
+            button.btn.btn-link(ngbDropdownToggle)
+                i.fas.fa-ellipsis-v
+            div(ngbDropdownMenu)
+                button(ngbDropdownItem, (click)='edit(row.workspace)')
+                    i.fas.fa-fw.fa-pencil-alt
+                    span(translate) Rename and edit commands
+                button(ngbDropdownItem, (click)='overwrite(row.workspace)')
+                    i.fas.fa-fw.fa-file-import
+                    span(translate) Overwrite with the open tabs
+                button(ngbDropdownItem, (click)='delete(row.workspace)')
+                    i.fas.fa-fw.fa-trash-alt
+                    span(translate) Delete
+
+h3.mt-4(translate) Parked tabs
+
+.form-line
+    .header
+        .title
+            span(translate) Parked now
+            | : {{parked.summary.count}}
+        .description(translate) Parked tabs keep running without a tab in the tab bar. Park a tab from its context menu.
+    button.btn.btn-secondary((click)='showParked()', translate) Show
+
+.form-line
+    .header
+        .title(translate) Start parked tabs again when the app starts
+        .description(translate) Parked tabs are remembered across restarts (when tab recovery is on). By default a remembered tab only opens its shell or connection when you unpark it.
+    toggle(
+        [(ngModel)]='config.store.workspaces.restoreParkedEagerly',
+        (ngModelChange)='config.save()',
+    )
+
+.form-line
+    .header
+        .title(translate) Notify when a process in a parked tab finishes
+        .description(translate) Shows a desktop notification when the program that was running in a tab as it was parked exits. Local terminals only.
+    toggle(
+        [(ngModel)]='config.store.workspaces.notifyOnParkedProcessExit',
+        (ngModelChange)='config.save()',
+    )
