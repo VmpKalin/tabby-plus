@@ -4,13 +4,14 @@ import colors from 'ansi-colors'
 import { Component, Injector, HostListener } from '@angular/core'
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import { GetRecoveryTokenOptions, Platform, ProfilesService, RecoveryToken } from 'tabby-core'
-import { BaseTerminalTabComponent, ConnectableTerminalTabComponent } from 'tabby-terminal'
+import { BaseTerminalTabComponent, ConnectableTerminalTabComponent, ReconnectPolicy, normalizeReconnectPolicy } from 'tabby-terminal'
 import { SSHService } from '../services/ssh.service'
 import { KeyboardInteractivePrompt, SSHSession } from '../session/ssh'
 import { SSHPortForwardingModalComponent } from './sshPortForwardingModal.component'
 import { SSHProfile } from '../api'
 import { SSHShellSession } from '../session/shell'
 import { SSHMultiplexerService } from '../services/sshMultiplexer.service'
+import { describeSSHError, shouldRetryWithoutMultiplexing, tagSSHError } from '../session/errors'
 
 /** @hidden */
 @Component({
@@ -30,6 +31,8 @@ export class SSHTabComponent extends ConnectableTerminalTabComponent<SSHProfile>
     sftpPath = '/'
     enableToolbar = true
     activeKIPrompt: KeyboardInteractivePrompt|null = null
+    /** The current connect attempt used a connection that was already open (connection sharing) */
+    private reusedSharedConnection = false
 
     constructor (
         injector: Injector,
@@ -66,6 +69,7 @@ export class SSHTabComponent extends ConnectableTerminalTabComponent<SSHProfile>
         let session = await this.sshMultiplexer.getSession(profile)
         if (!multiplex || !session || !profile.options.reuseSession) {
             session = new SSHSession(injector, profile)
+            const newSession = session
 
             if (profile.options.jumpHost) {
                 const jumpConnection = (await this.profilesService.getProfiles()).find(x => x.id === profile.options.jumpHost)
@@ -79,13 +83,18 @@ export class SSHTabComponent extends ConnectableTerminalTabComponent<SSHProfile>
                     this.injector,
                     this.profilesService.getConfigProxyForProfile<SSHProfile>(jumpConnection),
                     multiplex,
-                )
+                ).catch(err => {
+                    // Say which hop of the chain failed (the innermost one keeps its name)
+                    throw tagSSHError(err, { hop: jumpConnection.name })
+                })
 
                 jumpSession.ref()
                 session.willDestroy$.subscribe(() => jumpSession.unref())
                 jumpSession.willDestroy$.subscribe(() => {
-                    if (session?.open) {
-                        session.destroy()
+                    if (newSession.open) {
+                        // The tunnel is gone: for this session that is a lost connection, not a clean close
+                        newSession.connectionLost = true
+                        newSession.destroy()
                     }
                 })
 
@@ -101,16 +110,19 @@ export class SSHTabComponent extends ConnectableTerminalTabComponent<SSHProfile>
                         originatorPort: 0,
                     })
                 } catch (err) {
-                    // A failure on a reused connection is retried on a fresh one first
-                    if (!multiplex) {
-                        this.notifications.error(
-                            this.translate.instant(_('Could not set up port forward on {host}'), { host: jumpConnection.name }),
-                            err.toString(),
-                        )
-                    }
-                    throw err
+                    // Nothing will ever start this session; destroying it releases the jump host.
+                    // Not awaited: closing a dead native connection may never report back.
+                    newSession.destroy()
+                    throw tagSSHError(err, {
+                        stage: 'jump-tunnel',
+                        hop: jumpConnection.name,
+                        host: profile.options.host,
+                        port: profile.options.port ?? 22,
+                    })
                 }
             }
+        } else {
+            this.reusedSharedConnection = true
         }
 
         this.attachSessionHandler(session.serviceMessage$, msg => {
@@ -136,6 +148,11 @@ export class SSHTabComponent extends ConnectableTerminalTabComponent<SSHProfile>
 
             try {
                 await session.start()
+            } catch (err) {
+                // A session that failed to start would otherwise keep its jump host referenced forever.
+                // Not awaited: closing a dead native connection may never report back.
+                session.destroy()
+                throw err
             } finally {
                 this.stopSpinner()
             }
@@ -149,7 +166,8 @@ export class SSHTabComponent extends ConnectableTerminalTabComponent<SSHProfile>
     protected onSessionDestroyed (): void {
         if (this.frontend) {
             // Session was closed abruptly
-            this.write('\r\n' + colors.black.bgWhite(' SSH ') + ` ${this.sshSession?.profile.options.host}: session closed\r\n`)
+            const what = this.sshSession?.connectionLost ? 'connection lost' : 'session closed'
+            this.write('\r\n' + colors.black.bgWhite(' SSH ') + ` ${this.sshSession?.profile.options.host}: ${what}\r\n`)
 
             super.onSessionDestroyed()
         }
@@ -173,17 +191,75 @@ export class SSHTabComponent extends ConnectableTerminalTabComponent<SSHProfile>
 
     async initializeSession (): Promise<void> {
         await super.initializeSession()
+        const previousSession = this.sshSession
+        this.reusedSharedConnection = false
         try {
-            await this.initializeSessionMaybeMultiplex(true)
-        } catch {
             try {
-                await this.initializeSessionMaybeMultiplex(false)
+                await this.initializeSessionMaybeMultiplex(true)
             } catch (e) {
-                console.error('SSH session initialization failed', e)
-                this.write(colors.black.bgRed(' X ') + ' ' + colors.red(e.message) + '\r\n')
+                // Only a failure that a stale or saturated shared connection can cause is worth a second
+                // attempt on a fresh connection. Anything else (wrong password, rejected host key,
+                // unreachable host, cancelled prompt) would fail again and repeat prompts and errors.
+                if (!shouldRetryWithoutMultiplexing(describeSSHError(e).kind, this.reusedSharedConnection)) {
+                    throw e
+                }
+                this.logger.warn('Shared connection could not be used, opening a new one', e)
+                await this.discardUnopenedSession()
+                this.write(`\r${colors.black.bgWhite(' SSH ')} The shared connection could not be used, opening a new one\r\n`)
+                await this.initializeSessionMaybeMultiplex(false)
+            }
+        } catch (e) {
+            await this.discardUnopenedSession()
+            const friendly = describeSSHError(e, { host: this.profile.options.host, port: this.profile.options.port })
+            this.logger.error('SSH session initialization failed', e)
+            this.lastConnectFailure = { retryable: friendly.retryable }
+            if (!this.frontend) {
+                // The tab was closed while connecting
                 return
             }
+            // Friendly line first, then the hint, then the untouched original text
+            let text = colors.black.bgRed(' X ') + ' ' + colors.red(friendly.message) + '\r\n'
+            if (friendly.hint) {
+                text += '    ' + friendly.hint + '\r\n'
+            }
+            // A rejected host key was already explained by its dialog: keep that to one line.
+            if (friendly.detail && friendly.kind !== 'host-key-rejected') {
+                text += '    ' + colors.gray(friendly.detail) + '\r\n'
+            }
+            this.write('\r' + text)
+            return
         }
+
+        // Port forwards added in the Ports panel belong to the old connection; bring them back.
+        if (previousSession && previousSession !== this.sshSession) {
+            this.sshSession?.restoreForwards(previousSession.takeRestorableForwards())
+        }
+    }
+
+    /** A shell that was set but never opened still holds a reference to its connection. */
+    private async discardUnopenedSession (): Promise<void> {
+        const session = this.session
+        if (session && !session.open) {
+            this.setSession(null)
+            await session.destroy()
+        }
+    }
+
+    protected getReconnectPolicy (): ReconnectPolicy {
+        const settings = this.config.store.ssh.reconnect
+        const behavior = this.profile.behaviorOnSessionEnd
+        const auto = behavior === 'reconnect' || !!settings?.auto && behavior === 'auto'
+        return normalizeReconnectPolicy(settings, auto)
+    }
+
+    protected wasSessionLostUnexpectedly (): boolean {
+        // The connection going away is a loss. The shell ending while the connection
+        // is still up (exit, logout, the remote command finishing) is a clean end.
+        return this.sshSession?.connectionLost ?? false
+    }
+
+    protected getReconnectTargetName (): string {
+        return this.profile.options.host
     }
 
     async getRecoveryToken (options?: GetRecoveryTokenOptions): Promise<RecoveryToken> {

@@ -8,19 +8,23 @@ import { Injector } from '@angular/core'
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import { ConfigService, FileProvidersService, NotificationsService, PromptModalComponent, LogService, Logger, TranslateService, Platform, HostAppService } from 'tabby-core'
 import { Socket } from 'net'
-import { Subject, Observable } from 'rxjs'
+import { Subject, Observable, merge } from 'rxjs'
 import { HostKeyPromptModalComponent } from '../components/hostKeyPromptModal.component'
 import { PasswordStorageService } from '../services/passwordStorage.service'
 import { SSHKnownHostsService } from '../services/sshKnownHosts.service'
 import { SFTPSession } from './sftp'
-import { SSHAlgorithmType, SSHProfile, AutoPrivateKeyLocator, PortForwardType } from '../api'
+import { SSHAlgorithmType, SSHProfile, AutoPrivateKeyLocator, PortForwardType, ForwardedPortConfig } from '../api'
 import { ForwardedPort } from './forwards'
 import { X11Socket } from './x11'
 import { supportedAlgorithms } from '../algorithms'
 import { requestShellPTY, SSHShellChannelOptions } from './shellChannel'
 import * as russh from 'russh'
 import { selectNextAuthMethod, updateAuthPlanAfterFailure } from './authMethodSelection'
-import { bridgeSocketToChannel } from './socketChannel'
+import { bridgeSocketToChannel, BridgeStats } from './socketChannel'
+import { SSHConnectionError, describeSSHError, formatSSHError, tagSSHError } from './errors'
+import { ConnectDeadline, DEFAULT_CONNECT_TIMEOUT_MS } from './connectTimeout'
+import { canAnswerRoundWithSavedPassword, isPasswordLikePrompt } from './keyboardInteractive'
+import { sameForwardBinding } from './forwardState'
 
 const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 
@@ -54,6 +58,25 @@ type AuthMethod = {
     kind: 'pageant',
 }))
 
+/** What to show in "Tried: ..." - never contains a secret */
+function describeAuthMethod (m: AuthMethod): string {
+    switch (m.type) {
+        case 'none': return 'none'
+        case 'hostbased': return 'hostbased'
+        case 'prompt-password': return 'password'
+        case 'saved-password': return 'saved password'
+        case 'keyboard-interactive': return 'keyboard-interactive'
+        case 'publickey': return `key ${m.name}`
+        case 'agent': return 'agent'
+    }
+}
+
+export interface RestorableForward {
+    config: ForwardedPortConfig
+    /** False when the user had stopped it before the session ended */
+    active: boolean
+}
+
 function sshAuthTypeForMethod (m: AuthMethod): string {
     switch (m.type) {
         case 'none': return 'none'
@@ -68,6 +91,12 @@ function sshAuthTypeForMethod (m: AuthMethod): string {
 
 export class KeyboardInteractivePrompt {
     readonly responses: string[] = []
+    /** Set by the UI: store the password given in this round once authentication succeeds */
+    remember = false
+    /** The user name authentication is running for (the profile may leave it empty) */
+    username: string|null = null
+    /** The profile being authenticated: differs from the tab's profile for a jump host */
+    profile: SSHProfile|null = null
 
     private _resolve: (value: string[]) => void
     private _reject: (reason: any) => void
@@ -85,7 +114,7 @@ export class KeyboardInteractivePrompt {
     }
 
     isAPasswordPrompt (index: number): boolean {
-        return this.prompts[index].prompt.toLowerCase().includes('password') && !this.prompts[index].echo
+        return isPasswordLikePrompt(this.prompts[index])
     }
 
     respond (): void {
@@ -112,6 +141,9 @@ export class SSHSession {
     authUsername: string|null = null
 
     open = false
+    /** True when the connection went away underneath us, as opposed to being closed from this side */
+    connectionLost = false
+    get forwardsChanged$ (): Observable<void> { return this.forwardsChanged }
 
     private logger: Logger
     private refCount = 0
@@ -131,6 +163,12 @@ export class SSHSession {
     private privateKeyImporters: AutoPrivateKeyLocator[]
     private previouslyDisconnected = false
     private destroyed = false
+    private forwardsChanged = new Subject<void>()
+    private restorableForwards: RestorableForward[] = []
+    private hostKeyRejected = false
+    private authCancelled = false
+    private triedAuthMethods: string[] = []
+    private serverAuthMethods: string[] = []
 
     get isReusable (): boolean {
         return this.open && !this.previouslyDisconnected && this.ssh instanceof russh.AuthenticatedSSHClient
@@ -153,8 +191,12 @@ export class SSHSession {
         this.privateKeyImporters = injector.get(AutoPrivateKeyLocator, [])
 
         this.willDestroy$.subscribe(() => {
+            this.restorableForwards = this.forwardedPorts
+                .filter(x => x.adHoc)
+                .map(x => ({ config: x.toConfig(), active: x.stats.state !== 'stopped' }))
             for (const port of this.forwardedPorts) {
                 port.stopLocalListener()
+                port.stats.transition('stop')
             }
         })
     }
@@ -224,7 +266,8 @@ export class SSHSession {
                     try {
                         contents = await this.fileProviders.retrieveFile(pk)
                     } catch (error) {
-                        this.emitServiceMessage(colors.bgYellow.yellow.black(' ! ') + ` Could not load private key ${pk}: ${error}`)
+                        const reason = formatSSHError(describeSSHError(error, { stage: 'key' }))
+                        this.emitServiceMessage(colors.bgYellow.yellow.black(' ! ') + ` Could not load private key ${pk}: ${reason}`)
                         continue
                     }
 
@@ -356,8 +399,8 @@ export class SSHSession {
                         return null
                     }
                 } catch (e) {
-                    // eslint-disable-next-line @typescript-eslint/no-base-to-string
-                    this.emitServiceMessage(colors.bgYellow.yellow.black(' ! ') + ` Could not access agent socket ${agentSocketPath}: ${e}`)
+                    const reason = formatSSHError(describeSSHError(e, { stage: 'agent' }))
+                    this.emitServiceMessage(colors.bgYellow.yellow.black(' ! ') + ` Could not access agent socket ${agentSocketPath}: ${reason}`)
                     return null
                 }
             }
@@ -388,64 +431,94 @@ export class SSHSession {
             algorithms[key] = this.profile.options.algorithms[key].filter(x => supportedAlgorithms[key].includes(x))
         }
 
-        // eslint-disable-next-line @typescript-eslint/init-declarations
-        let transport: russh.SshTransport
-        if (this.profile.options.proxyCommand) {
-            this.emitServiceMessage(colors.bgBlue.black(' Proxy command ') + ` Using ${this.profile.options.proxyCommand}`)
+        const errorContext = { host: this.profile.options.host, port: this.profile.options.port ?? 22 }
+        // Not the native connectionTimeoutSeconds: that one keeps running while the host key prompt is open.
+        const configuredTimeout = this.profile.options.readyTimeout ?? 0
+        const deadline = new ConnectDeadline(configuredTimeout > 0 ? configuredTimeout : DEFAULT_CONNECT_TIMEOUT_MS)
+        const timedOut = () => new SSHConnectionError('Connection timeout', {
+            kind: 'timeout',
+            context: { ...errorContext, stage: 'connect', timeoutSeconds: deadline.seconds },
+        })
+        this.hostKeyRejected = false
 
-            // parse() yields operator objects for things like && or |, which newCommand
-            // can't run - it spawns a single process, not a shell. Dropping them silently
-            // would turn "a && b" into "a b", so refuse instead.
-            const argv = shellQuote.parse(this.profile.options.proxyCommand)
-            if (!argv.every((x): x is string => typeof x === 'string')) {
-                throw new Error('Proxy command contains shell operators, which are not supported')
-            }
-            transport = await russh.SshTransport.newCommand(argv[0], argv.slice(1))
-        } else if (this.jumpChannel) {
-            transport = await russh.SshTransport.newSshChannel(this.jumpChannel.take())
-            this.jumpChannel = null
-        } else if (this.profile.options.socksProxyHost) {
-            this.emitServiceMessage(colors.bgBlue.black(' Proxy ') + ` Using ${this.profile.options.socksProxyHost}:${this.profile.options.socksProxyPort}`)
-            transport = await russh.SshTransport.newSocksProxy(
-                this.profile.options.socksProxyHost,
-                this.profile.options.socksProxyPort ?? 1080,
-                this.profile.options.host,
-                this.profile.options.port ?? 22,
-            )
-        } else if (this.profile.options.httpProxyHost) {
-            this.emitServiceMessage(colors.bgBlue.black(' Proxy ') + ` Using ${this.profile.options.httpProxyHost}:${this.profile.options.httpProxyPort}`)
-            transport = await russh.SshTransport.newHttpProxy(
-                this.profile.options.httpProxyHost,
-                this.profile.options.httpProxyPort ?? 8080,
-                this.profile.options.host,
-                this.profile.options.port ?? 22,
-            )
-        } else {
-            transport = await russh.SshTransport.newSocket(`${this.profile.options.host.trim()}:${this.profile.options.port ?? 22}`)
-        }
+        try {
+            // eslint-disable-next-line @typescript-eslint/init-declarations
+            let transport: russh.SshTransport
+            if (this.profile.options.proxyCommand) {
+                this.emitServiceMessage(colors.bgBlue.black(' Proxy command ') + ` Using ${this.profile.options.proxyCommand}`)
 
-        this.ssh = await russh.SSHClient.connect(
-            transport,
-            async key => {
-                if (!await this.verifyHostKey(key)) {
-                    return false
+                // parse() yields operator objects for things like && or |, which newCommand
+                // can't run - it spawns a single process, not a shell. Dropping them silently
+                // would turn "a && b" into "a b", so refuse instead.
+                const argv = shellQuote.parse(this.profile.options.proxyCommand)
+                if (!argv.every((x): x is string => typeof x === 'string')) {
+                    throw new Error('Proxy command contains shell operators, which are not supported')
                 }
-                this.logger.info('Host key verified')
-                return true
-            },
-            {
-                preferred: {
-                    ciphers: this.profile.options.algorithms[SSHAlgorithmType.CIPHER].filter(x => supportedAlgorithms[SSHAlgorithmType.CIPHER].includes(x)),
-                    kex: this.profile.options.algorithms[SSHAlgorithmType.KEX].filter(x => supportedAlgorithms[SSHAlgorithmType.KEX].includes(x)),
-                    mac: this.profile.options.algorithms[SSHAlgorithmType.HMAC].filter(x => supportedAlgorithms[SSHAlgorithmType.HMAC].includes(x)),
-                    key: this.profile.options.algorithms[SSHAlgorithmType.HOSTKEY].filter(x => supportedAlgorithms[SSHAlgorithmType.HOSTKEY].includes(x)),
-                    compression: this.profile.options.algorithms[SSHAlgorithmType.COMPRESSION].filter(x => supportedAlgorithms[SSHAlgorithmType.COMPRESSION].includes(x)),
+                transport = await deadline.race(russh.SshTransport.newCommand(argv[0], argv.slice(1)), timedOut)
+            } else if (this.jumpChannel) {
+                transport = await deadline.race(russh.SshTransport.newSshChannel(this.jumpChannel.take()), timedOut)
+                this.jumpChannel = null
+            } else if (this.profile.options.socksProxyHost) {
+                this.emitServiceMessage(colors.bgBlue.black(' Proxy ') + ` Using ${this.profile.options.socksProxyHost}:${this.profile.options.socksProxyPort}`)
+                transport = await deadline.race(russh.SshTransport.newSocksProxy(
+                    this.profile.options.socksProxyHost,
+                    this.profile.options.socksProxyPort ?? 1080,
+                    this.profile.options.host,
+                    this.profile.options.port ?? 22,
+                ), timedOut)
+            } else if (this.profile.options.httpProxyHost) {
+                this.emitServiceMessage(colors.bgBlue.black(' Proxy ') + ` Using ${this.profile.options.httpProxyHost}:${this.profile.options.httpProxyPort}`)
+                transport = await deadline.race(russh.SshTransport.newHttpProxy(
+                    this.profile.options.httpProxyHost,
+                    this.profile.options.httpProxyPort ?? 8080,
+                    this.profile.options.host,
+                    this.profile.options.port ?? 22,
+                ), timedOut)
+            } else {
+                transport = await deadline.race(russh.SshTransport.newSocket(`${this.profile.options.host.trim()}:${this.profile.options.port ?? 22}`), timedOut)
+            }
+
+            this.ssh = await deadline.race(russh.SSHClient.connect(
+                transport,
+                async key => {
+                    // The user may take as long as they like to read the fingerprint.
+                    deadline.pause()
+                    try {
+                        if (!await this.verifyHostKey(key)) {
+                            this.hostKeyRejected = true
+                            return false
+                        }
+                    } catch (error) {
+                        this.hostKeyRejected = true
+                        throw error
+                    } finally {
+                        deadline.resume()
+                    }
+                    this.logger.info('Host key verified')
+                    return true
                 },
-                keepaliveIntervalSeconds: this.profile.options.keepaliveInterval ? Math.round(this.profile.options.keepaliveInterval / 1000) : undefined,
-                keepaliveCountMax: this.profile.options.keepaliveCountMax,
-                connectionTimeoutSeconds: this.profile.options.readyTimeout ? Math.round(this.profile.options.readyTimeout / 1000) : undefined,
-            },
-        )
+                {
+                    preferred: {
+                        ciphers: this.profile.options.algorithms[SSHAlgorithmType.CIPHER].filter(x => supportedAlgorithms[SSHAlgorithmType.CIPHER].includes(x)),
+                        kex: this.profile.options.algorithms[SSHAlgorithmType.KEX].filter(x => supportedAlgorithms[SSHAlgorithmType.KEX].includes(x)),
+                        mac: this.profile.options.algorithms[SSHAlgorithmType.HMAC].filter(x => supportedAlgorithms[SSHAlgorithmType.HMAC].includes(x)),
+                        key: this.profile.options.algorithms[SSHAlgorithmType.HOSTKEY].filter(x => supportedAlgorithms[SSHAlgorithmType.HOSTKEY].includes(x)),
+                        compression: this.profile.options.algorithms[SSHAlgorithmType.COMPRESSION].filter(x => supportedAlgorithms[SSHAlgorithmType.COMPRESSION].includes(x)),
+                    },
+                    keepaliveIntervalSeconds: this.profile.options.keepaliveInterval ? Math.round(this.profile.options.keepaliveInterval / 1000) : undefined,
+                    keepaliveCountMax: this.profile.options.keepaliveCountMax,
+                },
+            ), timedOut, late => {
+                // The native connect cannot be aborted; drop the connection if it still completes.
+                late.disconnect().catch(() => null)
+            })
+        } catch (error) {
+            // Set from the host key callback
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+            throw tagSSHError(error, { ...errorContext, stage: 'connect' }, this.hostKeyRejected ? 'host-key-rejected' : undefined)
+        } finally {
+            deadline.stop()
+        }
 
         this.ssh.banner$.subscribe(banner => {
             if (!this.profile.options.skipBanner) {
@@ -457,6 +530,9 @@ export class SSHSession {
         this.ssh.disconnect$.subscribe(() => {
             if (!this.previouslyDisconnected) {
                 this.previouslyDisconnected = true
+                if (!this.destroyed) {
+                    this.connectionLost = true
+                }
                 // Let service messages drain
                 setTimeout(() => {
                     this.destroy()
@@ -489,14 +565,36 @@ export class SSHSession {
 
         await this.populateStoredPasswordsForResolvedUsername()
 
-        const authenticatedClient = await this.handleAuth()
+        const authContext = { ...errorContext, stage: 'auth' as const, user: this.authUsername ?? undefined }
+        // eslint-disable-next-line @typescript-eslint/init-declarations
+        let authenticatedClient: russh.AuthenticatedSSHClient|null
+        try {
+            authenticatedClient = await this.handleAuth()
+        } catch (error) {
+            this.ssh.disconnect().catch(() => null)
+            throw tagSSHError(error, authContext)
+        }
         if (authenticatedClient) {
             this.ssh = authenticatedClient
         } else {
             this.ssh.disconnect().catch(() => null)
-            this.passwordStorage.deletePassword(this.profile, this.authUsername ?? undefined)
-            // eslint-disable-next-line @typescript-eslint/no-base-to-string
-            throw new Error('Authentication rejected')
+            // A stored password is only removed where the server actually rejected it (see _handleAuth):
+            // a cancelled prompt or a dropped connection says nothing about the password.
+            // eslint-disable-next-line @typescript-eslint/init-declarations
+            let kind: 'connection-lost'|'auth-cancelled'|'auth-failed'
+            if (this.authCancelled) {
+                kind = 'auth-cancelled'
+            // Set from the disconnect callback
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+            } else if (this.previouslyDisconnected) {
+                kind = 'connection-lost'
+            } else {
+                kind = 'auth-failed'
+            }
+            throw new SSHConnectionError('Authentication rejected', {
+                kind,
+                context: { ...authContext, triedMethods: [...this.triedAuthMethods], serverMethods: [...this.serverAuthMethods] },
+            })
         }
 
         // auth success
@@ -510,7 +608,7 @@ export class SSHSession {
             this.addPortForward(fw).catch(e => {
                 this.notifications.error(
                     this.translate.instant(_('Failed to forward port {fw}'), { fw: fw.toString() }),
-                    e.toString(),
+                    fw.stats.error ?? e.toString(),
                 )
             })
         }
@@ -526,7 +624,9 @@ export class SSHSession {
 
             const channel = await this.ssh.activateChannel(event.channel)
 
-            const forward = this.forwardedPorts.find(x => x.port === event.targetPort && x.host === event.targetAddress)
+            const forward = this.forwardedPorts.find(x =>
+                x.type === PortForwardType.Remote && x.stats.state === 'listening' &&
+                (x.boundPort ?? x.port) === event.targetPort && x.host === event.targetAddress)
             if (!forward) {
                 this.emitServiceMessage(colors.bgRed.black(' X ') + ` Rejected incoming forwarded connection for unrecognized port ${event.targetAddress}:${event.targetPort}`)
                 channel.close()
@@ -541,7 +641,7 @@ export class SSHSession {
                 this.logger.warn(`Could not forward the remote connection to ${forward.targetAddress}:${forward.targetPort}: ${e}`)
             })
 
-            this.setupSocketChannelEvents(channel, socket, 'Remote forward')
+            this.setupSocketChannelEvents(channel, socket, 'Remote forward', forward)
 
             socket.on('connect', () => {
                 this.logger.info('Connection forwarded')
@@ -662,6 +762,9 @@ export class SSHSession {
     // eslint-disable-next-line max-statements
     private async _handleAuth (): Promise<russh.AuthenticatedSSHClient|null> {
         this.activePrivateKey = null
+        this.authCancelled = false
+        this.triedAuthMethods = []
+        this.serverAuthMethods = []
 
         if (!(this.ssh instanceof russh.SSHClient)) {
             throw new Error('Wrong state for auth handling')
@@ -678,6 +781,14 @@ export class SSHSession {
 
         let remainingMethods = [...this.allAuthMethods]
         let methodsLeft = noneResult.remainingMethods
+        this.serverAuthMethods = methodsLeft
+
+        // Only a rejection of the stored password itself removes it from the store.
+        const forgetRejectedPassword = (failure: { remainingMethods?: string[], partialSuccess?: boolean }) => {
+            if (!failure.partialSuccess) {
+                this.passwordStorage.deletePassword(this.profile, this.authUsername ?? undefined)
+            }
+        }
 
         const updateAuthPlan = (failure: russh.AuthFailure) => {
             const plan = updateAuthPlanAfterFailure(
@@ -689,6 +800,7 @@ export class SSHSession {
             remainingMethods = plan.remainingMethods
             if (plan.allowedMethods.length) {
                 methodsLeft = plan.allowedMethods
+                this.serverAuthMethods = methodsLeft
             }
         }
 
@@ -700,13 +812,21 @@ export class SSHSession {
             }
 
             remainingMethods = remainingMethods.filter(x => x !== method)
+            const tried = () => {
+                const name = describeAuthMethod(method)
+                if (!this.triedAuthMethods.includes(name)) {
+                    this.triedAuthMethods.push(name)
+                }
+            }
 
             if (method.type === 'saved-password') {
                 this.emitServiceMessage(this.translate.instant('Using saved password'))
+                tried()
                 const result = await this.ssh.authenticateWithPassword(this.authUsername, method.password)
                 if (result instanceof russh.AuthenticatedSSHClient) {
                     return result
                 }
+                forgetRejectedPassword(result)
                 updateAuthPlan(result)
             }
             if (method.type === 'prompt-password') {
@@ -725,12 +845,14 @@ export class SSHSession {
                         if (promptResult.remember) {
                             this.savedPassword = promptResult.value
                         }
+                        tried()
                         const result = await this.ssh.authenticateWithPassword(this.authUsername, promptResult.value)
                         if (result instanceof russh.AuthenticatedSSHClient) {
                             return result
                         }
                         updateAuthPlan(result)
                     } else {
+                        this.authCancelled = true
                         continue
                     }
                 } catch {
@@ -741,21 +863,34 @@ export class SSHSession {
                 try {
                     const key = await this.loadPrivateKey(method.name, method.contents)
                     this.emitServiceMessage(`Trying private key: ${method.name}`)
+                    tried()
                     const result = await this.ssh.authenticateWithKeyPair(this.authUsername, key, null)
                     if (result instanceof russh.AuthenticatedSSHClient) {
                         return result
                     }
                     updateAuthPlan(result)
                 } catch (e) {
-                    this.emitServiceMessage(colors.bgYellow.yellow.black(' ! ') + ` Failed to load private key ${method.name}: ${e}`)
+                    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+                    if (this.previouslyDisconnected) {
+                        throw e
+                    }
+                    const reason = formatSSHError(describeSSHError(e, { stage: 'key' }))
+                    this.emitServiceMessage(colors.bgYellow.yellow.black(' ! ') + ` Failed to load private key ${method.name}: ${reason}`)
                     continue
                 }
             }
             if (method.type === 'keyboard-interactive') {
+                tried()
                 let state: russh.AuthenticatedSSHClient|russh.KeyboardInteractiveAuthenticationState = await this.ssh.startKeyboardInteractiveAuthentication(this.authUsername)
+                let savedPasswordUsable = method.savedPassword != null
+                // True while the last answer sent was the stored password and the server has not moved on
+                let savedPasswordSent = false
 
                 while (true) {
                     if (state.state === 'failure') {
+                        if (savedPasswordSent) {
+                            forgetRejectedPassword(state)
+                        }
                         updateAuthPlan(state)
                         break
                     }
@@ -769,26 +904,56 @@ export class SSHSession {
                         const prompt = new KeyboardInteractivePrompt(
                             state.name,
                             state.instructions,
-                            state.prompts(),
+                            prompts,
                         )
+                        prompt.username = this.authUsername
+                        prompt.profile = this.profile
 
-                        if (method.savedPassword != null) {
+                        const passwordOnly = canAnswerRoundWithSavedPassword(prompts)
+                        if (savedPasswordSent && passwordOnly) {
+                            // Asked for the password again: the stored one was wrong.
+                            forgetRejectedPassword({})
+                        }
+                        savedPasswordSent = false
+
+                        if (savedPasswordUsable && passwordOnly && method.savedPassword != null) {
+                            // A round that asks for nothing but the password needs no dialog.
+                            this.emitServiceMessage(this.translate.instant('Using saved password'))
+                            const saved = method.savedPassword
+                            responses = prompts.map(() => saved)
+                            savedPasswordUsable = false
+                            savedPasswordSent = true
+                        } else {
                             // eslint-disable-next-line max-depth
-                            for (let i = 0; i < prompt.prompts.length; i++) {
+                            if (savedPasswordUsable && method.savedPassword != null) {
                                 // eslint-disable-next-line max-depth
-                                if (prompt.isAPasswordPrompt(i)) {
-                                    prompt.responses[i] = method.savedPassword
+                                for (let i = 0; i < prompt.prompts.length; i++) {
+                                    // eslint-disable-next-line max-depth
+                                    if (prompt.isAPasswordPrompt(i)) {
+                                        prompt.responses[i] = method.savedPassword
+                                        savedPasswordUsable = false
+                                    }
                                 }
                             }
-                        }
 
-                        this.emitKeyboardInteractivePrompt(prompt)
+                            this.emitKeyboardInteractivePrompt(prompt)
 
-                        try {
-                            // eslint-disable-next-line @typescript-eslint/await-thenable
-                            responses = await prompt.promise
-                        } catch {
-                            break // this loop
+                            // eslint-disable-next-line max-depth
+                            try {
+                                // eslint-disable-next-line @typescript-eslint/await-thenable
+                                responses = await prompt.promise
+                            } catch {
+                                // Cancel means stop, not "try the next method and prompt again".
+                                this.authCancelled = true
+                                return null
+                            }
+
+                            const passwordIndex = prompt.prompts.findIndex((_p, i) => prompt.isAPasswordPrompt(i))
+                            // eslint-disable-next-line max-depth
+                            if (prompt.remember && passwordIndex >= 0 && responses[passwordIndex]) {
+                                // Stored after authentication succeeded, under the resolved user name.
+                                this.savedPassword = responses[passwordIndex]
+                            }
                         }
                     }
 
@@ -800,6 +965,7 @@ export class SSHSession {
                 }
             }
             if (method.type === 'agent') {
+                tried()
                 try {
                     const result = method.publicKey ? await this.ssh.authenticateWithAgentIdentity(this.authUsername, method, method.publicKey) : await this.ssh.authenticateWithAgent(this.authUsername, method)
                     if (result instanceof russh.AuthenticatedSSHClient) {
@@ -808,7 +974,12 @@ export class SSHSession {
                     updateAuthPlan(result)
                 } catch (e) {
                     const identitySuffix = method.publicKey ? ` with identity ${method.publicKey.fingerprint()}` : ''
-                    this.emitServiceMessage(colors.bgYellow.yellow.black(' ! ') + ` Failed to authenticate using agent${identitySuffix}: ${e}`)
+                    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+                    if (this.previouslyDisconnected) {
+                        throw e
+                    }
+                    const reason = formatSSHError(describeSSHError(e, { stage: 'agent' }))
+                    this.emitServiceMessage(colors.bgYellow.yellow.black(' ! ') + ` Failed to authenticate using agent${identitySuffix}: ${reason}`)
                     continue
                 }
             }
@@ -816,65 +987,153 @@ export class SSHSession {
         return null
     }
 
+    /** Adds a forward to the session and starts it. A forward that fails to start stays listed in the `error` state. */
     async addPortForward (fw: ForwardedPort): Promise<void> {
-        if (fw.type === PortForwardType.Local || fw.type === PortForwardType.Dynamic) {
-            await fw.startLocalListener(async (accept, reject, sourceAddress, sourcePort, targetAddress, targetPort) => {
-                this.logger.info(`New connection on ${fw}`)
+        if (!this.forwardedPorts.includes(fw)) {
+            this.forwardedPorts.push(fw)
+            this.forwardsChanged.next()
+        }
+        await this.startPortForward(fw)
+    }
+
+    /** Starts a stopped or failed forward. Rejects with a readable message, also kept in `fw.stats.error`. */
+    async startPortForward (fw: ForwardedPort): Promise<void> {
+        if (!fw.stats.canStart) {
+            return
+        }
+        fw.stats.transition('start')
+        const remote = fw.type === PortForwardType.Remote
+        const context = { stage: remote ? 'forward-remote' as const : 'forward-local' as const, bindHost: fw.host, bindPort: fw.port }
+        try {
+            if (remote) {
                 if (!(this.ssh instanceof russh.AuthenticatedSSHClient)) {
-                    this.logger.error(`Connection while unauthenticated on ${fw}`)
-                    reject()
-                    return
+                    throw new Error('Cannot add remote port forward before auth')
                 }
-                const channel = await this.ssh.activateChannel(await this.ssh.openTCPForwardChannel({
+                const bound = await this.ssh.forwardTCPPort(fw.host, fw.port)
+                // The server reports a port only when it picked one (0 was requested).
+                fw.boundPort = bound || fw.port
+            } else {
+                await this.startLocalForward(fw, context)
+            }
+        } catch (e) {
+            const friendly = describeSSHError(e, context)
+            const message = formatSSHError(friendly)
+            fw.stats.transition('failed', message)
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string
+            this.logger.error(`Failed to forward port ${fw}: ${e}`)
+            throw new SSHConnectionError(message, { kind: friendly.kind, context, cause: e })
+        }
+        if (fw.stats.state !== 'starting') {
+            // Stopped or removed while it was starting
+            await this.releaseForward(fw)
+            return
+        }
+        fw.stats.transition('started')
+        this.logger.info(`Forwarded ${fw}`)
+    }
+
+    private async startLocalForward (fw: ForwardedPort, context: { bindHost: string, bindPort: number }): Promise<void> {
+        await fw.startLocalListener(async (accept, reject, sourceAddress, sourcePort, targetAddress, targetPort) => {
+            this.logger.info(`New connection on ${fw}`)
+            if (!(this.ssh instanceof russh.AuthenticatedSSHClient)) {
+                this.logger.error(`Connection while unauthenticated on ${fw}`)
+                reject()
+                return
+            }
+            // eslint-disable-next-line @typescript-eslint/init-declarations
+            let channel: russh.Channel
+            try {
+                channel = await this.ssh.activateChannel(await this.ssh.openTCPForwardChannel({
                     addressToConnectTo: targetAddress,
                     portToConnectTo: targetPort,
                     originatorAddress: sourceAddress ?? '127.0.0.1',
                     originatorPort: sourcePort ?? 0,
-                }).catch(err => {
-                    this.logger.warn(`Remote has rejected the forwarded connection to ${targetAddress}:${targetPort} via ${fw}: ${err}`)
-                    reject()
-                    throw err
                 }))
-                const socket = accept()
-
-                this.setupSocketChannelEvents(channel, socket, 'Local forward')
-            }).then(() => {
-                this.logger.info(`Forwarded ${fw}`)
-                this.forwardedPorts.push(fw)
-            }).catch(e => {
-                this.logger.error(`Failed to forward port ${fw}: ${e}`)
-                throw e
-            })
-        }
-        if (fw.type === PortForwardType.Remote) {
-            if (!(this.ssh instanceof russh.AuthenticatedSSHClient)) {
-                throw new Error('Cannot add remote port forward before auth')
-            }
-            try {
-                await this.ssh.forwardTCPPort(fw.host, fw.port)
             } catch (err) {
-                // eslint-disable-next-line @typescript-eslint/no-base-to-string
-                this.logger.error(`Remote rejected port forwarding for ${fw}: ${err}`)
-                throw err
+                const reason = formatSSHError(describeSSHError(err, { stage: 'forward-connection', host: targetAddress, port: targetPort }))
+                this.logger.warn(`Remote has rejected the forwarded connection to ${targetAddress}:${targetPort} via ${fw}: ${reason}`)
+                reject()
+                return
             }
-            this.logger.info(`Forwarded ${fw}`)
-            this.forwardedPorts.push(fw)
+            // The forward may have been stopped while the channel was opening.
+            const socket = fw.stats.state === 'listening' ? accept() : undefined
+            if (!socket) {
+                reject()
+                channel.close().catch(() => null)
+                return
+            }
+
+            this.setupSocketChannelEvents(channel, socket, 'Local forward', fw)
+        }, error => {
+            // The listener failed after it had started (e.g. the interface went away).
+            fw.stopLocalListener()
+            fw.stats.transition('failed', formatSSHError(describeSSHError(error, { stage: 'forward-local', ...context })))
+            this.logger.error(`Listener for ${fw} failed`, error)
+        })
+    }
+
+    private async releaseForward (fw: ForwardedPort): Promise<void> {
+        if (fw.type === PortForwardType.Remote) {
+            const port = fw.boundPort
+            fw.boundPort = null
+            if (port !== null && this.ssh instanceof russh.AuthenticatedSSHClient && this.open) {
+                try {
+                    await this.ssh.stopForwardingTCPPort(fw.host, port)
+                } catch (err) {
+                    // eslint-disable-next-line @typescript-eslint/no-base-to-string
+                    this.logger.warn(`Could not cancel remote forward ${fw}: ${err}`)
+                }
+            }
+            fw.signalStopped()
+        } else {
+            fw.stopLocalListener()
         }
     }
 
-    async removePortForward (fw: ForwardedPort): Promise<void> {
-        if (fw.type === PortForwardType.Local || fw.type === PortForwardType.Dynamic) {
-            fw.stopLocalListener()
-            this.forwardedPorts = this.forwardedPorts.filter(x => x !== fw)
-        }
-        if (fw.type === PortForwardType.Remote) {
-            if (!(this.ssh instanceof russh.AuthenticatedSSHClient)) {
-                throw new Error('Cannot remove remote port forward before auth')
-            }
-            await this.ssh.stopForwardingTCPPort(fw.host, fw.port)
-            this.forwardedPorts = this.forwardedPorts.filter(x => x !== fw)
+    /** Stops a forward: closes its listener and its open connections, but keeps it in the list. */
+    async stopPortForward (fw: ForwardedPort): Promise<void> {
+        const wasStarting = fw.stats.state === 'starting'
+        fw.stats.transition('stop')
+        if (!wasStarting) {
+            // A forward that is still starting is released by startPortForward() once it knows the outcome.
+            await this.releaseForward(fw)
         }
         this.logger.info(`Stopped forwarding ${fw}`)
+    }
+
+    async removePortForward (fw: ForwardedPort): Promise<void> {
+        await this.stopPortForward(fw)
+        this.forwardedPorts = this.forwardedPorts.filter(x => x !== fw)
+        this.forwardsChanged.next()
+    }
+
+    /**
+     * Forwards that were added at runtime and existed when this session ended.
+     * Returned once, so that of several tabs sharing the session only one re-creates them.
+     */
+    takeRestorableForwards (): RestorableForward[] {
+        return this.restorableForwards.splice(0)
+    }
+
+    /** Re-creates runtime forwards of a previous session of the same tab. */
+    restoreForwards (forwards: RestorableForward[]): void {
+        for (const item of forwards) {
+            if (this.forwardedPorts.some(x => sameForwardBinding(x, item.config))) {
+                continue
+            }
+            const fw = Object.assign(new ForwardedPort(), item.config)
+            fw.adHoc = true
+            if (!item.active) {
+                this.forwardedPorts.push(fw)
+                this.forwardsChanged.next()
+                continue
+            }
+            this.addPortForward(fw).then(() => {
+                this.emitServiceMessage(`Restored port forward ${fw}`)
+            }, () => {
+                this.emitServiceMessage(colors.bgRed.black(' X ') + ` Could not restore port forward ${fw}: ${fw.stats.error}`)
+            })
+        }
     }
 
     async destroy (): Promise<void> {
@@ -888,6 +1147,8 @@ export class SSHSession {
         this.willDestroy.next()
         this.willDestroy.complete()
         this.serviceMessage.complete()
+        this.forwardsChanged.next()
+        this.forwardsChanged.complete()
         // `ssh` is only assigned once start() has connected
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (!this.previouslyDisconnected && this.ssh) {
@@ -933,8 +1194,11 @@ export class SSHSession {
         return ch
     }
 
-    private setupSocketChannelEvents (channel: russh.Channel, socket: Socket, logPrefix: string): void {
-        bridgeSocketToChannel(channel, socket, this.logger, logPrefix, this.willDestroy$)
+    private setupSocketChannelEvents (channel: russh.Channel, socket: Socket, logPrefix: string, forward?: ForwardedPort): void {
+        // Stopping a forward closes its connections as well, not only its listener.
+        const closing = forward ? merge(this.willDestroy$, forward.stopped$) : this.willDestroy$
+        const stats: BridgeStats|undefined = forward?.stats
+        bridgeSocketToChannel(channel, socket, this.logger, logPrefix, closing, stats)
     }
 
     async loadPrivateKey (name: string, privateKeyContents: Buffer): Promise<russh.KeyPair> {
@@ -980,7 +1244,8 @@ export class SSHSession {
                         this.passwordStorage.savePrivateKeyPassword(keyHash, passphrase)
                     }
                 } else {
-                    this.notifications.error('Could not read the private key', e.toString())
+                    const friendly = describeSSHError(e, { stage: 'key' })
+                    this.notifications.error(friendly.message, [friendly.hint, friendly.detail].filter(x => !!x).join(' - '))
                     throw e
                 }
             }
