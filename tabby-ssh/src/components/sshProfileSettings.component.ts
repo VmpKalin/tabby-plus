@@ -10,6 +10,7 @@ import { PasswordStorageService } from '../services/passwordStorage.service'
 import { ForwardedPortConfig, SSHAlgorithmType, SSHProfile } from '../api'
 import { supportedAlgorithms } from '../algorithms'
 import { SSHProfilesService } from '../profiles'
+import { DEFAULT_TMUX_SESSION_NAME } from '../session/shellChannel'
 
 /** @hidden */
 @Component({
@@ -26,6 +27,16 @@ export class SSHProfileSettingsComponent implements ProfileSettingsComponent<SSH
     algorithms: Record<string, Record<string, boolean>> = {}
     jumpHosts: PartialProfile<SSHProfile>[]
     @ViewChild('loginScriptsSettings') loginScriptsSettings: LoginScriptsSettingsComponent|null
+
+    defaultTmuxSessionName = DEFAULT_TMUX_SESSION_NAME
+
+    get tmuxEnabled (): boolean {
+        return typeof this.profile.options.tmuxSession === 'string'
+    }
+
+    set tmuxEnabled (value: boolean) {
+        this.profile.options.tmuxSession = value ? DEFAULT_TMUX_SESSION_NAME : null
+    }
 
     constructor (
         public hostApp: HostAppService,

@@ -40,6 +40,11 @@ export interface SSHProfileOptions extends LoginScriptsOptions {
     cwd: string | null
     rememberCwd: boolean
     term?: string
+    /**
+     * tmux session to attach to (created if missing) instead of starting a shell.
+     * `null` = off, blank = the default session name.
+     */
+    tmuxSession: string | null
 }
 
 export enum PortForwardType {
