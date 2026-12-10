@@ -1,0 +1,33 @@
+.modal-header
+    h5.m-0 {{profileName}}
+
+.modal-body
+    .mb-3
+        label(translate) Tags
+        input.form-control(
+            type='text',
+            autofocus,
+            [(ngModel)]='tags',
+            placeholder='prod, db, eu-west',
+            (keydown.enter)='save()'
+        )
+        small.form-text.text-muted(translate) Comma separated. Tags are searched by the switcher.
+
+    .mb-3
+        label(translate) Note
+        textarea.form-control(
+            rows='5',
+            [(ngModel)]='notes',
+            (keydown.control.enter)='save()',
+            (keydown.meta.enter)='save()'
+        )
+        small.form-text.text-muted(translate) Do not put passwords here: notes are stored as plain text in the config file.
+
+    checkbox(
+        [(ngModel)]='favorite',
+        [text]='"Favourite: list first in the switcher"|translate'
+    )
+
+.modal-footer
+    button.btn.btn-primary((click)='save()', translate) Save
+    button.btn.btn-secondary((click)='cancel()', translate) Cancel

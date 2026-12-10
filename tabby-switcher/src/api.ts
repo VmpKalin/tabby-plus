@@ -47,7 +47,19 @@ export interface SwitcherItem {
     /** Favourites rank above everything else of the same match quality */
     favorite?: boolean
 
+    /**
+     * Id of the profile behind this item, if there is one. Lets the switcher offer
+     * "Tags, note & favourite…" on the row.
+     */
+    profileId?: string
+
     activate: () => void|Promise<void>
+
+    /**
+     * Ctrl/Cmd+Enter: open another instance even when `activate` would switch to a running
+     * one. Without it Ctrl/Cmd+Enter is the same as Enter.
+     */
+    activateNew?: () => void|Promise<void>
 }
 
 /**

@@ -48,6 +48,16 @@ export function createParserConfig (cwd: string): ParserConfig {
                 },
             },
             {
+                command: 'ssh <target>',
+                description: 'connect to an SSH profile, a ~/.ssh/config host or user@host[:port]',
+                positionals: {
+                    target: {
+                        describe: 'Profile name, host alias or [user@]host[:port]',
+                        type: 'string',
+                    },
+                },
+            },
+            {
                 command: 'paste [text]',
                 description: 'paste stdin into the active tab',
                 options: {
