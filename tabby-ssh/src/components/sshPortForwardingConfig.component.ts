@@ -9,6 +9,8 @@ import { ForwardedPortConfig, PortForwardType } from '../api'
 })
 export class SSHPortForwardingConfigComponent {
     @Input() model: ForwardedPortConfig[]
+    /** The Ports panel of a live session draws its own list with status and counters */
+    @Input() showList = true
     @Output() forwardAdded = new EventEmitter<ForwardedPortConfig>()
     @Output() forwardRemoved = new EventEmitter<ForwardedPortConfig>()
     newForward: ForwardedPortConfig
