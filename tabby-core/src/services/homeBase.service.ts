@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { ConfigService } from './config.service'
 import { PlatformService, BOOTSTRAP_DATA, BootstrapData, HostAppService } from '../api'
 
-const FORK_ANALYTICS_DISABLED = true
+const FORK_ANALYTICS_DISABLED: boolean = true
 
 @Injectable({ providedIn: 'root' })
 export class HomeBaseService {
