@@ -19,6 +19,8 @@ import { KeyboardInteractiveAuthComponent } from './components/keyboardInteracti
 import { HostKeyPromptModalComponent } from './components/hostKeyPromptModal.component'
 
 import { SSHConfigProvider } from './config'
+import { SSHReconnectConfigProvider, SSHReconnectSettingsTabProvider } from './reconnectConfig'
+import { SSHReconnectSettingsComponent } from './components/sshReconnectSettings.component'
 import { SSHSettingsTabProvider } from './settings'
 import { RecoveryProvider } from './recoveryProvider'
 import { SSHHotkeyProvider } from './hotkeys'
@@ -40,6 +42,8 @@ import { SSHCommandProvider } from './commands'
     ],
     providers: [
         { provide: ConfigProvider, useClass: SSHConfigProvider, multi: true },
+        { provide: ConfigProvider, useClass: SSHReconnectConfigProvider, multi: true },
+        { provide: SettingsTabProvider, useClass: SSHReconnectSettingsTabProvider, multi: true },
         { provide: SettingsTabProvider, useClass: SSHSettingsTabProvider, multi: true },
         { provide: TabRecoveryProvider, useClass: RecoveryProvider, multi: true },
         { provide: HotkeyProvider, useClass: SSHHotkeyProvider, multi: true },
@@ -58,6 +62,7 @@ import { SSHCommandProvider } from './commands'
         SFTPPanelComponent,
         KeyboardInteractiveAuthComponent,
         HostKeyPromptModalComponent,
+        SSHReconnectSettingsComponent,
     ],
     exports: [
         KeyboardInteractiveAuthComponent,

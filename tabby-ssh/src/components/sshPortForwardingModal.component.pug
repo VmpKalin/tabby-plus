@@ -1,9 +1,68 @@
-.modal-header(*ngIf='session.forwardedPorts.length')
+.modal-header
     h5.m-0(translate) Forwarded ports
+    .ms-auto.text-muted.small(*ngIf='session.forwardedPorts.length')
+        span.me-3
+            i.fas.fa-link.me-1
+            span {{totals.connections}}
+        span.me-3([title]='"Sent"|translate')
+            i.fas.fa-arrow-up.me-1
+            span {{totals.bytesSent|filesize}}
+        span([title]='"Received"|translate')
+            i.fas.fa-arrow-down.me-1
+            span {{totals.bytesReceived|filesize}}
 
 .modal-body.pt-0
+    .text-muted.mb-3(*ngIf='!session.forwardedPorts.length', translate) No ports are forwarded in this session yet.
+
+    .list-group.mb-3(*ngIf='session.forwardedPorts.length')
+        .list-group-item.forward-row(*ngFor='let fw of session.forwardedPorts; trackBy: trackByForward')
+            .d-flex.align-items-center
+                .forward-main
+                    .d-flex.align-items-center.flex-wrap
+                        strong.me-3(*ngIf='fw.type === PortForwardType.Local', translate) Local
+                        strong.me-3(*ngIf='fw.type === PortForwardType.Remote', translate) Remote
+                        strong.me-3(*ngIf='fw.type === PortForwardType.Dynamic', translate, translateContext='[Dynamic] port forwarding') id.port-forwarding.dynamic
+                        span.forward-address {{fw.host}}:{{listenPort(fw)}}
+                        span.mx-2 &rarr;
+                        span.forward-address(*ngIf='fw.type !== PortForwardType.Dynamic') {{fw.targetAddress}}:{{fw.targetPort}}
+                        span(*ngIf='fw.type === PortForwardType.Dynamic', translate) SOCKS proxy
+                    .text-muted.small(*ngIf='fw.description') {{fw.description}}
+                    .d-flex.align-items-center.small.mt-1
+                        span.badge.me-3.text-bg-secondary(*ngIf='fw.stats.state === "stopped"', translate) Stopped
+                        span.badge.me-3.text-bg-warning(*ngIf='fw.stats.state === "starting"', translate) Starting
+                        span.badge.me-3.text-bg-success(*ngIf='fw.stats.state === "listening"', translate) Listening
+                        span.badge.me-3.text-bg-danger(*ngIf='fw.stats.state === "error"', translate) Error
+                        span.me-3.text-muted([title]='"Open connections"|translate')
+                            i.fas.fa-link.me-1
+                            span {{fw.stats.connections}}
+                        span.me-3.text-muted([title]='"Sent"|translate')
+                            i.fas.fa-arrow-up.me-1
+                            span {{fw.stats.bytesSent|filesize}}
+                        span.text-muted([title]='"Received"|translate')
+                            i.fas.fa-arrow-down.me-1
+                            span {{fw.stats.bytesReceived|filesize}}
+                .ms-auto.d-flex.flex-shrink-0
+                    button.btn.btn-link(
+                        *ngIf='fw.stats.canStart',
+                        (click)='start(fw)',
+                        [title]='"Start"|translate'
+                    )
+                        i.fas.fa-play
+                    button.btn.btn-link(
+                        *ngIf='!fw.stats.canStart',
+                        (click)='stop(fw)',
+                        [title]='"Stop"|translate'
+                    )
+                        i.fas.fa-stop
+                    button.btn.btn-link(
+                        (click)='remove(fw)',
+                        [title]='"Remove"|translate'
+                    )
+                        i.fas.fa-trash-alt
+            .forward-error.text-danger.small.mt-1(*ngIf='fw.stats.state === "error" && fw.stats.error') {{fw.stats.error}}
+
     ssh-port-forwarding-config(
         [model]='session.forwardedPorts',
-        (forwardAdded)='onForwardAdded($event)',
-        (forwardRemoved)='onForwardRemoved($event)'
+        [showList]='false',
+        (forwardAdded)='onForwardAdded($event)'
     )

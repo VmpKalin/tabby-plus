@@ -3,6 +3,16 @@ import { Subscription, Observable } from 'rxjs'
 import type { Channel } from 'russh'
 import type { Logger } from 'tabby-core'
 
+/** Receives traffic counts for one bridged connection. */
+export interface BridgeStats {
+    connectionOpened: () => void
+    connectionClosed: () => void
+    /** Bytes read from the socket and written into the channel */
+    addSent: (bytes: number) => void
+    /** Bytes that arrived on the channel and were written to the socket */
+    addReceived: (bytes: number) => void
+}
+
 /** Preserve byte ordering and half-closes across the async native channel API. */
 export function bridgeSocketToChannel (
     channel: Pick<Channel, 'write'|'eof'|'close'|'data$'|'eof$'|'closed$'>,
@@ -10,10 +20,20 @@ export function bridgeSocketToChannel (
     logger: Pick<Logger, 'error'>,
     logPrefix: string,
     sessionClosing: Observable<void>,
+    stats?: BridgeStats,
 ): void {
     const subscriptions = new Subscription()
-    const state = { stopped: false, channelClosed: false, channelCloseSent: false, remoteEnded: false, localEnded: false }
+    const state = { stopped: false, channelClosed: false, channelCloseSent: false, remoteEnded: false, localEnded: false, counted: true }
     let writing = Promise.resolve()
+
+    stats?.connectionOpened()
+    // Both the socket closing and the session going away end the connection; count it once.
+    const uncount = () => {
+        if (state.counted) {
+            state.counted = false
+            stats?.connectionClosed()
+        }
+    }
 
     const closeChannel = () => {
         if (state.channelClosed || state.channelCloseSent) {
@@ -37,6 +57,7 @@ export function bridgeSocketToChannel (
         writing = writing.then(async () => {
             if (!state.stopped && !state.channelClosed) {
                 await channel.write(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
+                stats?.addSent(data.byteLength)
             }
         }).then(() => {
             if (!state.stopped && !state.channelClosed && !state.localEnded) {
@@ -67,6 +88,7 @@ export function bridgeSocketToChannel (
         socket.off('error', onError)
         socket.off('finish', onFinish)
         socket.off('close', onClose)
+        uncount()
         closeChannel()
     }
 
@@ -83,6 +105,7 @@ export function bridgeSocketToChannel (
         next: data => {
             if (!state.stopped && !state.remoteEnded && !state.channelClosed && !socket.writableEnded) {
                 socket.write(data)
+                stats?.addReceived(data.byteLength)
             }
         },
         error: fail,
@@ -109,6 +132,7 @@ export function bridgeSocketToChannel (
         // The SSH connection is closing all its channels itself.
         state.channelClosed = true
         subscriptions.unsubscribe()
+        uncount()
         socket.destroy()
     }))
     if (!state.stopped && !state.channelClosed) {

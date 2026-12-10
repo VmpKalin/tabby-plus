@@ -91,6 +91,7 @@ export { TerminalDecorator, TerminalContextMenuItemProvider, TerminalColorScheme
 export { Frontend, XTermFrontend, XTermWebGLFrontend }
 export { BaseTerminalTabComponent } from './api/baseTerminalTab.component'
 export { ConnectableTerminalTabComponent } from './api/connectableTerminalTab.component'
+export { ReconnectPolicy, DEFAULT_RECONNECT_POLICY, normalizeReconnectPolicy } from './api/reconnectBackoff'
 export * from './api/interfaces'
 export * from './middleware/streamProcessing'
 export * from './middleware/loginScriptProcessing'

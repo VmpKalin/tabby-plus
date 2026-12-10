@@ -1,0 +1,55 @@
+h3(translate) SSH reconnect
+
+.form-line
+    .header
+        .title(translate) Reconnect automatically when a connection drops
+        .description(translate) Applies to profiles that use the default "When session ends" behaviour. Profiles set to "Reconnect" always reconnect. A session you end yourself (exit, logout, Disconnect) is never reconnected.
+    toggle(
+        [(ngModel)]='config.store.ssh.reconnect.auto',
+        (ngModelChange)='config.save()',
+    )
+
+.form-line
+    .header
+        .title(translate) First retry after (seconds)
+        .description(translate) The wait doubles after every failed attempt.
+    input.form-control(
+        type='number',
+        min='0.1',
+        step='0.5',
+        [ngModel]='config.store.ssh.reconnect.baseDelay',
+        (ngModelChange)='setNumber("baseDelay", $event, 0.1)',
+    )
+
+.form-line
+    .header
+        .title(translate) Longest wait between retries (seconds)
+    input.form-control(
+        type='number',
+        min='1',
+        [ngModel]='config.store.ssh.reconnect.maxDelay',
+        (ngModelChange)='setNumber("maxDelay", $event, 1)',
+    )
+
+.form-line
+    .header
+        .title(translate) Give up after this many attempts
+        .description(translate) 0 keeps trying until you cancel with Ctrl+C in the tab.
+    input.form-control(
+        type='number',
+        min='0',
+        step='1',
+        [ngModel]='config.store.ssh.reconnect.maxAttempts',
+        (ngModelChange)='setNumber("maxAttempts", $event, 0)',
+    )
+
+.form-line
+    .header
+        .title(translate) Start over after a connection stayed up for (seconds)
+        .description(translate) A connection that drops sooner counts as another failed attempt, so a flapping link is not hammered.
+    input.form-control(
+        type='number',
+        min='0',
+        [ngModel]='config.store.ssh.reconnect.stableAfter',
+        (ngModelChange)='setNumber("stableAfter", $event, 0)',
+    )

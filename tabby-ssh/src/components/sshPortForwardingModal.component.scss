@@ -1,0 +1,13 @@
+.forward-main {
+    min-width: 0;
+}
+
+.forward-address {
+    user-select: text;
+    word-break: break-all;
+}
+
+.forward-error {
+    white-space: pre-wrap;
+    user-select: text;
+}
