@@ -1,0 +1,41 @@
+// Collapsed side column: only the tab number (and colour, activity and progress marks) stays.
+// The column width is a variable of app-root, so narrowing it is enough for the layout.
+
+body.sidebar-collapsed app-root {
+    --side-tab-width: 52px;
+
+    // The window buttons sit over the top of the column on macOS; stay wider than them
+    &.platform-darwin {
+        --side-tab-width: calc(70px + 15px * var(--spaciness));
+    }
+
+    .content.tabs-on-left > .tab-bar,
+    .content.tabs-on-right > .tab-bar {
+        tab-header {
+            padding: 0;
+            justify-content: center;
+
+            .name, .buttons, .pin-indicator, profile-icon {
+                display: none !important;
+            }
+
+            .index {
+                display: block !important;
+                margin: 0;
+            }
+        }
+
+        .btn-group {
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+    }
+}
+
+app-root .content.tabs-on-left > .tab-bar,
+app-root .content.tabs-on-right > .tab-bar {
+    .btn-group {
+        flex-wrap: wrap;
+    }
+}

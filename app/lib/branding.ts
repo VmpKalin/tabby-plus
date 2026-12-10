@@ -16,7 +16,12 @@ export const URL_SCHEME = 'tabby-plus'
 export const DESKTOP_FILE = 'tabby-plus.desktop'
 
 app.setName(PRODUCT_NAME)
-const userData = path.join(app.getPath('appData'), USER_DATA_DIR_NAME)
+// TABBY_PLUS_USER_DATA_DIR runs a fully separate instance (own single-instance lock, window state
+// and remembered tabs), e.g. a test run next to the copy in daily use. TABBY_CONFIG_DIRECTORY alone
+// only moves config.yaml.
+const userData = process.env.TABBY_PLUS_USER_DATA_DIR
+    ? path.resolve(process.env.TABBY_PLUS_USER_DATA_DIR)
+    : path.join(app.getPath('appData'), USER_DATA_DIR_NAME)
 // Electron only creates the default userData directory itself; an overridden one must exist
 // before Application's constructor creates `plugins` inside it.
 fs.mkdirSync(userData, { recursive: true })

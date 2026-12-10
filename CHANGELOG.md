@@ -8,8 +8,20 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 - Updated Electron to 43.9.2, `shell-quote` to 1.12.0, `js-yaml` to 4.3.3 and the build-tool dependencies flagged by `yarn audit` (`cross-spawn`, `undici`, `ws`, `brace-expansion`, `minimatch` and others) to patched releases. Remaining advisories are listed with reasons in `docs/TEST_PLAN.md`.
 
+### Terminal list in a side column (`tabby-sidebar`)
+
+- Open terminals are listed in a column on the left by default (`appearance.tabsLocation: left`; top, bottom and right are still available in Settings → Appearance).
+- The column collapses to a narrow strip with the tab numbers and expands again: `Ctrl-Shift-B` (`⌘-Shift-B` on macOS), the first button in the column, or "Collapse or expand the terminal list" in the command palette. The state is remembered (`sidebar.collapsed`).
+- With the tabs in a horizontal bar the same hotkey moves them into the expanded left column.
+
+### Import a terminal from another application (`tabby-import`)
+
+- "Import a terminal from another application…" (button in the tab column, start page, command palette, hotkey `import-terminal`, unassigned by default) lists the shells running in other terminal applications with their folder, application and foreground program, and opens a tab with the same shell in the same folder.
+- The program running in the other terminal is not moved; a notice says so when there is one.
+
 ### Fork identity
 
+- `TABBY_PLUS_USER_DATA_DIR` starts a fully separate instance (own lock, window state and remembered tabs) for test runs.
 - Product name "Tabby Plus", app ID `org.tabbyplus`, own user-data directory (`tabby-plus`), URL scheme `tabby-plus://`, Explorer context-menu keys and Linux package name, so it installs side by side with Tabby.
 - Upstream crash reporting (Sentry), usage analytics (Mixpanel) and auto-update are disabled.
 - `test-env/`: Docker SSH lab (jump chain, password, key-only, TOTP and multi-prompt hosts, tmux).

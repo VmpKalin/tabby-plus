@@ -51,6 +51,13 @@ TABBY_CONFIG_DIRECTORY=/tmp/tabby-plus-dev yarn start
 
 ## Checks
 
+For a test run that must not touch the copy in daily use, give it its own data and config folders:
+
+```bash
+TABBY_PLUS_USER_DATA_DIR=/tmp/tp-data TABBY_CONFIG_DIRECTORY=/tmp/tp-config yarn start
+```
+
+
 ```bash
 yarn lint
 yarn test:unit       # core/terminal/electron unit tests + fork plugin tests

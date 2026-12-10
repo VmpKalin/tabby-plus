@@ -1,0 +1,27 @@
+{
+  "name": "tabby-import",
+  "version": "1.0.231-nightly.0",
+  "description": "Open a tab that continues a terminal running in another application",
+  "keywords": [
+    "tabby-builtin-plugin"
+  ],
+  "main": "dist/index.js",
+  "typings": "typings/index.d.ts",
+  "scripts": {
+    "build": "webpack --progress --color --display-modules",
+    "watch": "webpack --progress --color --watch"
+  },
+  "files": [
+    "dist",
+    "typings"
+  ],
+  "author": "Tabby Plus contributors",
+  "license": "MIT",
+  "peerDependencies": {
+    "@angular/common": "^15",
+    "@angular/core": "^15",
+    "rxjs": "^7",
+    "tabby-core": "*",
+    "tabby-local": "*"
+  }
+}

@@ -38,6 +38,8 @@ export const builtinPlugins = [
     'tabby-snippets',
     'tabby-tmux',
     'tabby-sftp-plus',
+    'tabby-sidebar',
+    'tabby-import',
 ]
 
 export const packagesWithDocs = [

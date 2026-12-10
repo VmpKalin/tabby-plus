@@ -13,6 +13,13 @@ Collected from the work on each area. See [`TEST_PLAN.md`](TEST_PLAN.md) for wha
 
 ## By area
 
+### Terminal list in a side column, import (`tabby-sidebar`, `tabby-import`)
+
+- Parked tabs are not shown in the column; they are in the parked-tabs list and the switcher.
+- Import opens the same shell in the same folder. The running program, its output history and the shell's variables stay in the other application.
+- Import on Windows and Linux is covered by unit tests on canned process lists only; it has not been run there. On Windows shells are recognised only below known terminal hosts (Windows Terminal, Explorer-launched consoles, VS Code, ConEmu, Alacritty, WezTerm, mintty, Hyper).
+- A second running copy of Tabby Plus is listed as another application (in a development run under the name "Electron").
+
 ### Switcher, host metadata, CLI (`tabby-switcher`)
 
 - Not run in the GUI: per the common rules the Electron app was not launched. The modal, the tab

@@ -8,7 +8,7 @@ appearance:
   dockHideOnBlur: false
   dockAlwaysOnTop: true
   flexTabs: false
-  tabsLocation: top
+  tabsLocation: left # Tabby Plus: open terminals are listed in a side column (see tabby-sidebar)
   tabsInFullscreen: false
   cycleTabs: true
   theme: Follow the color scheme

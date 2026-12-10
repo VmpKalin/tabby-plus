@@ -92,3 +92,11 @@ No new npm dependencies.
 | `tabby-ssh/src/index.ts` | Two provider lines, one declaration, two imports | — |
 
 Removed upstream behaviour: the toast "Could not set up port forward on {host}" for a failed jump tunnel (the terminal now shows the readable error once); the "Forwarded …/Stopped forwarding …" toasts of the Ports modal (the row shows the state).
+
+## Terminal list in a side column, import (`tabby-sidebar`, `tabby-import`)
+
+| File | Change | Why not a plugin |
+|---|---|---|
+| `tabby-core/src/configDefaults.yaml` | `appearance.tabsLocation` default `top` → `left` | A plugin's config defaults cannot override a core default |
+| `scripts/vars.mjs` | `tabby-sidebar`, `tabby-import` in the built-in plugin list | Build list |
+| `package.json` | Both plugins in the `test:unit` glob | Test list |
