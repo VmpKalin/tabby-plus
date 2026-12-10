@@ -90,11 +90,20 @@ function parseSnippet (raw: unknown, path: string): ImportedSnippet {
         if (hostPattern) {
             scope.hostPattern = hostPattern
         }
-        if (scope.profileIds || scope.hostPattern) {
+        if (scope.profileIds ?? scope.hostPattern) {
             snippet.scope = scope
         }
     }
     return snippet
+}
+
+function parseJSON (text: string): unknown {
+    try {
+        // A UTF-8 BOM is what Windows editors like to put in front
+        return JSON.parse(text.replace(/^\uFEFF/, ''))
+    } catch (error) {
+        throw new ImportError(`Not a valid JSON file: ${(error as Error).message}`)
+    }
 }
 
 /**
@@ -102,19 +111,10 @@ function parseSnippet (raw: unknown, path: string): ImportedSnippet {
  * hand-written file). Throws ImportError with the path of the first offending value.
  */
 export function parseImport (text: string): ImportData {
-    let data: unknown
-    try {
-        // A UTF-8 BOM is what Windows editors like to put in front
-        data = JSON.parse(text.replace(/^﻿/, ''))
-    } catch (error) {
-        throw new ImportError(`Not a valid JSON file: ${(error as Error).message}`)
-    }
-
-    let rawSnippets: unknown
+    const data = parseJSON(text)
+    let rawSnippets: unknown = data
     let groups: string[] = []
-    if (Array.isArray(data)) {
-        rawSnippets = data
-    } else if (isRecord(data)) {
+    if (isRecord(data)) {
         if (data.format !== undefined && data.format !== EXPORT_FORMAT) {
             throw new ImportError(`Not a snippets file (format is ${JSON.stringify(data.format)}, expected "${EXPORT_FORMAT}")`)
         }
@@ -126,7 +126,7 @@ export function parseImport (text: string): ImportData {
         }
         rawSnippets = data.snippets
         groups = optionalStringList(data, 'groups', '$') ?? []
-    } else {
+    } else if (!Array.isArray(data)) {
         throw new ImportError('Expected an object with a "snippets" list, or a list of snippets')
     }
 

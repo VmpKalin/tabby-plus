@@ -329,7 +329,9 @@ export function planVariables (
     const prompt: VariableSpec[] = []
     for (const variable of variables) {
         if (variable.kind === 'builtin') {
-            const resolved = builtins[variable.name] || variable.defaultValue
+            const fromTab = builtins[variable.name]
+            // An empty answer (nothing on the clipboard) counts as no answer
+            const resolved = fromTab ? fromTab : variable.defaultValue
             if (resolved) {
                 values[variable.name] = resolved
             } else {

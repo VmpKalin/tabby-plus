@@ -71,7 +71,7 @@ export function sanitizeSnippet (raw: unknown): Snippet|null {
         if (typeof raw.scope.hostPattern === 'string' && raw.scope.hostPattern.trim()) {
             scope.hostPattern = raw.scope.hostPattern.trim()
         }
-        if (scope.profileIds || scope.hostPattern) {
+        if (scope.profileIds ?? scope.hostPattern) {
             snippet.scope = scope
         }
     }
@@ -164,16 +164,12 @@ export function renameGroup (snippets: Snippet[], groups: string[], from: string
     }
 }
 
+const withoutGroup = ({ group: _group, ...rest }: Snippet): Snippet => rest
+
 /** Removes the group only; its snippets become ungrouped */
 export function removeGroup (snippets: Snippet[], groups: string[], name: string): { snippets: Snippet[], groups: string[] } {
     return {
-        snippets: snippets.map(x => {
-            if (x.group !== name) {
-                return x
-            }
-            const { group: _group, ...rest } = x
-            return rest
-        }),
+        snippets: snippets.map(x => x.group === name ? withoutGroup(x) : x),
         groups: groupNames(snippets, groups).filter(x => x !== name),
     }
 }

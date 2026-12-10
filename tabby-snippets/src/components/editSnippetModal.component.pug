@@ -1,0 +1,100 @@
+.modal-header
+    h3.m-0(*ngIf='isNew', translate) New snippet
+    h3.m-0(*ngIf='!isNew') {{snippet.name}}
+
+.modal-body
+    .row
+        .col-12.col-lg-7
+            .mb-3
+                label.form-label(translate) Name
+                input.form-control(
+                    type='text',
+                    autofocus,
+                    [(ngModel)]='snippet.name'
+                )
+
+            .mb-3
+                label.form-label(translate) Command
+                textarea.form-control.command(
+                    rows='6',
+                    spellcheck='false',
+                    autocomplete='off',
+                    [(ngModel)]='snippet.command',
+                    (ngModelChange)='onCommandChange()'
+                )
+                .form-text.text-muted
+                    span(translate) Variables:
+                    code.ms-1(*ngFor='let example of syntaxExamples') {{example}}
+                .form-text.text-muted(translate) Snippets are saved as plain text in the config file. Never type a password or token here, use a secret variable for it.
+
+            .alert.alert-danger(*ngIf='template.errors.length')
+                div(*ngFor='let error of template.errors') {{error.message}}
+
+            .mb-3(*ngIf='template.variables.length')
+                label.form-label(translate) Detected variables
+                div
+                    span.badge.text-bg-secondary.me-1(*ngFor='let variable of template.variables')
+                        i.fas.fa-lock.me-1(*ngIf='variable.kind === "secret"')
+                        span {{variable.name}}
+                        span(*ngIf='variable.defaultValue !== undefined') &nbsp;= {{variable.defaultValue}}
+                        span(*ngIf='variable.choices') &nbsp;∈ {{variable.choices.join(' | ')}}
+
+            .mb-3(*ngIf='snippet.command.trim() && !template.errors.length')
+                label.form-label(translate) Sent as
+                pre.preview {{preview}}
+
+        .col-12.col-lg-5
+            .mb-3
+                label.form-label(translate) Group
+                input.form-control(
+                    type='text',
+                    list='snippet-groups',
+                    [placeholder]='"Ungrouped"|translate',
+                    [(ngModel)]='snippet.group'
+                )
+                datalist#snippet-groups
+                    option(*ngFor='let group of groups', [value]='group')
+
+            .mb-3
+                label.form-label(translate) Tags
+                input.form-control(
+                    type='text',
+                    [placeholder]='"Comma-separated"|translate',
+                    [(ngModel)]='tags'
+                )
+
+            .mb-3
+                label.form-label(translate) Description
+                input.form-control(
+                    type='text',
+                    [(ngModel)]='snippet.description'
+                )
+
+            .mb-3
+                label.form-label(translate) Only for hosts
+                input.form-control(
+                    type='text',
+                    spellcheck='false',
+                    placeholder='*.prod.example.com, root@db?, !bastion',
+                    [(ngModel)]='hostPattern'
+                )
+                .form-text.text-muted(translate) Leave empty for all hosts. Wildcards * and ?, several patterns separated by commas, !pattern excludes.
+
+            .mb-3(*ngIf='profiles.length')
+                label.form-label(translate) Only for profiles
+                .profiles
+                    .form-check(*ngFor='let profile of profiles')
+                        input.form-check-input(
+                            type='checkbox',
+                            [id]='"snippet-profile-" + profile.id',
+                            [checked]='profileIds.has(profile.id)',
+                            (change)='toggleProfile(profile.id)'
+                        )
+                        label.form-check-label([for]='"snippet-profile-" + profile.id')
+                            span {{profile.name}}
+                            span.text-muted.ms-2 {{profile.description}}
+                .form-text.text-muted(translate) With both a host pattern and profiles set, matching either one is enough.
+
+.modal-footer
+    button.btn.btn-primary((click)='save()', [disabled]='!canSave', translate) Save
+    button.btn.btn-danger((click)='cancel()', translate) Cancel

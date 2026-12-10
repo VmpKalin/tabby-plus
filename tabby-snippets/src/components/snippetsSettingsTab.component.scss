@@ -1,0 +1,12 @@
+.command {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: monospace;
+    font-size: 0.85em;
+}
+
+.collapse-item.list-group-item-action {
+    cursor: pointer;
+}

@@ -1,0 +1,46 @@
+.modal-body
+    input.form-control.form-control-lg(
+        type='text',
+        [(ngModel)]='filter',
+        autofocus,
+        [placeholder]='"Search snippets"|translate',
+        (ngModelChange)='onFilterChange()'
+    )
+
+    .list-group.list-group-light(*ngIf='matches.length')
+        ng-container(*ngFor='let match of matches; let i = index')
+            ng-container(*ngIf='showGroupHeader(i)')
+                label.group-header(*ngIf='match.scope === "match"', translate) For this terminal
+                label.group-header(*ngIf='match.scope === "mismatch"', translate) For other hosts
+                label.group-header(*ngIf='match.scope === "global"') {{match.snippet.group || ("Ungrouped"|translate)}}
+            a.list-group-item.list-group-item-action.d-flex.align-items-center(
+                #item,
+                (click)='select(match, $event)',
+                [class.active]='selectedIndex == i'
+            )
+                .title.me-2 {{match.snippet.name}}
+                .description.no-wrap.text-muted {{oneLine(match.snippet.command)}}
+                .no-wrap.badge.text-bg-secondary.ms-2(*ngIf='filter.trim() && match.snippet.group') {{match.snippet.group}}
+                .no-wrap.badge.text-bg-info.ms-2(*ngIf='filter.trim() && match.scope === "match"', translate) This terminal
+                .no-wrap.badge.text-bg-warning.ms-2(*ngIf='filter.trim() && match.scope === "mismatch"', translate) Other host
+
+    .empty.text-muted(*ngIf='!matches.length && snippets.length', translate) No matching snippets
+    .empty.text-muted(*ngIf='!snippets.length')
+        div(translate) There are no snippets yet
+        button.btn.btn-primary.mt-3((click)='manage()', translate) Create a snippet
+
+    .hints.d-flex.align-items-center.text-muted(*ngIf='snippets.length')
+        span.badge.text-bg-secondary.me-1 ENTER
+        span.me-3(*ngIf='defaultAction === "insert"', translate) Insert
+        span.me-3(*ngIf='defaultAction === "run"', translate) Run
+        span.badge.text-bg-secondary.me-1 CTRL+ENTER
+        span.me-3(*ngIf='alternateAction === "insert"', translate) Insert
+        span.me-3(*ngIf='alternateAction === "run"', translate) Run
+        span.text-warning.me-3(*ngIf='!hasTerminal', translate) No terminal is focused
+        span.text-warning.me-3(*ngIf='allPanesCount > 1')
+            i.fas.fa-fw.fa-table-columns.me-1
+            span(
+                translate='Goes to all {count} panes of this tab',
+                [translateParams]='{count: allPanesCount}'
+            )
+        a.ms-auto((click)='manage()', translate) Manage snippets
