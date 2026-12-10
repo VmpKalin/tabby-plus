@@ -100,3 +100,5 @@ Removed upstream behaviour: the toast "Could not set up port forward on {host}" 
 | `tabby-core/src/configDefaults.yaml` | `appearance.tabsLocation` default `top` → `left` | A plugin's config defaults cannot override a core default |
 | `scripts/vars.mjs` | `tabby-sidebar`, `tabby-import` in the built-in plugin list | Build list |
 | `package.json` | Both plugins in the `test:unit` glob | Test list |
+| `extras/automator-workflows/*` | Renamed to "… Tabby Plus …", executable path replaced by a placeholder, signatures removed | Shipped resource |
+| `tabby-electron/src/services/shellIntegration.service.ts`, `src/automator.ts` (new) | Fill the placeholder on install; refresh on start on macOS | Lives in the platform plugin |

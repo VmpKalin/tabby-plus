@@ -4,6 +4,7 @@ import { execFile } from 'mz/child_process'
 import { Injectable } from '@angular/core'
 import { HostAppService, Platform } from 'tabby-core'
 import { ElectronService } from '../services/electron.service'
+import { fillWorkflow } from '../automator'
 
 /* eslint-disable block-scoped-var */
 
@@ -13,7 +14,7 @@ try {
 
 @Injectable({ providedIn: 'root' })
 export class ShellIntegrationService {
-    private automatorWorkflows = ['Open Tabby here.workflow', 'Paste path into Tabby.workflow']
+    private automatorWorkflows = ['Open Tabby Plus here.workflow', 'Paste path into Tabby Plus.workflow']
     private automatorWorkflowsLocation: string
     private automatorWorkflowsDestination: string
     private registryKeys = [
@@ -63,7 +64,13 @@ export class ShellIntegrationService {
         const exe: string = process.env.PORTABLE_EXECUTABLE_FILE ?? this.electron.app.getPath('exe')
         if (this.hostApp.platform === Platform.macOS) {
             for (const wf of this.automatorWorkflows) {
-                await execFile('cp', ['-r', path.join(this.automatorWorkflowsLocation, wf), this.automatorWorkflowsDestination])
+                const target = path.join(this.automatorWorkflowsDestination, wf)
+                await execFile('rm', ['-rf', target])
+                await execFile('mkdir', ['-p', this.automatorWorkflowsDestination])
+                await execFile('cp', ['-R', path.join(this.automatorWorkflowsLocation, wf), target])
+                // The workflow must start the copy of the application it was installed from
+                const document = path.join(target, 'Contents', 'document.wflow')
+                await fs.writeFile(document, fillWorkflow(await fs.readFile(document, 'utf8'), exe))
             }
         } else if (this.hostApp.platform === Platform.Windows) {
             for (const registryKey of this.registryKeys) {
@@ -97,7 +104,7 @@ export class ShellIntegrationService {
 
     private async updatePaths (): Promise<void> {
         // Update paths in case of an update
-        if (this.hostApp.platform === Platform.Windows) {
+        if (this.hostApp.platform === Platform.Windows || this.hostApp.platform === Platform.macOS && await fs.exists(this.automatorWorkflowsLocation)) {
             if (await this.isInstalled()) {
                 await this.install()
             }

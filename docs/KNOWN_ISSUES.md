@@ -15,6 +15,7 @@ Collected from the work on each area. See [`TEST_PLAN.md`](TEST_PLAN.md) for wha
 
 ### Terminal list in a side column, import (`tabby-sidebar`, `tabby-import`)
 
+- macOS "Open Tabby Plus here": the workflow text and the generated command are tested, but the service has not been installed and clicked in Finder from a packaged build. It is only offered in a packaged build, not in `yarn start`. After turning it on, macOS may need the service enabled under System Settings → Keyboard → Keyboard Shortcuts → Services.
 - Parked tabs are not shown in the column; they are in the parked-tabs list and the switcher.
 - Import opens the same shell in the same folder. The running program, its output history and the shell's variables stay in the other application.
 - Import on Windows and Linux is covered by unit tests on canned process lists only; it has not been run there. On Windows shells are recognised only below known terminal hosts (Windows Terminal, Explorer-launched consoles, VS Code, ConEmu, Alacritty, WezTerm, mintty, Hyper).

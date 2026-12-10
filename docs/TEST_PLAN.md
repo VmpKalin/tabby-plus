@@ -11,7 +11,7 @@ Node 22 must be first on `PATH` (the test runner uses `--experimental-strip-type
 |---|---|---|
 | `yarn run build` | Typings and webpack build of every package | exit 0 |
 | `yarn lint` | ESLint over the repo | exit 0, no findings |
-| `yarn test:unit` | ssh-config parser, known_hosts, snippet variables, switcher ranking, transfer queue, workspaces, tmux parsing, SSH errors and backoff | 509 pass, 0 fail |
+| `yarn test:unit` | ssh-config parser, known_hosts, snippet variables, switcher ranking, transfer queue, workspaces, tmux parsing, SSH errors and backoff | 512 pass, 0 fail |
 | `yarn test:ssh-term` | Upstream SSH and terminal tests plus the fork's additions | 130 pass, 0 fail |
 | `yarn audit` (root) | Dependency advisories | 1 critical, 108 high, 34 moderate, 4 low after the 2026-12-10 update (see "Dependency audit") |
 | `yarn audit` in `app/` | Dependency advisories | 0 critical, 86 high, 44 moderate after the update |
@@ -58,6 +58,7 @@ ConPTY, WSL, Pageant, the installer) can only be closed on a Windows machine.
 | R32 | Packaging on macOS arm64 (`prepackage-plugins.mjs` + `build-macos.mjs`, signing off) | Builds `dist/tabby-plus-1.0.239-nightly.0-macos-arm64.dmg` and `.zip`. The unsigned app is killed at launch on Apple Silicon; after an ad-hoc signature on a copy (see `FORK.md`) it starts with all five fork plugins. The dmg/zip themselves contain the unsigned app |
 | R34 | Side column (macOS, dev run, separate data folder): tabs listed on the left by default; `⌘-Shift-B` and the first column button collapse it to 85 px and expand it to 200 px; the terminal area grows by the same amount; `Ctrl-Tab` and a click switch tabs while collapsed; state survives a restart | Pass |
 | R35 | Import (macOS): picker listed 12 shells from Terminal, VS Code and another app with folder, application and foreground program; own tabs absent; picking one opened a tab whose `pwd` was that folder; notice "claude is still running in Terminal…" shown | Pass |
+| R37 | macOS Finder service: generated workflow is a valid plist; its command, run by `/bin/sh` with a stand-in executable in a path with spaces and an apostrophe, received `open <folder>` | Pass (not clicked in Finder) |
 | R36 | Side column and import on Windows and Linux | **Not run** |
 | R33 | Windows installer, Linux AppImage/deb | **Not built**: native modules must be compiled on the target OS |
 

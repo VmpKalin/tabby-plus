@@ -21,6 +21,7 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 ### Fork identity
 
+- macOS: the Finder services "Open Tabby Plus here" and "Paste path into Tabby Plus" (Settings → Application → shell integration) now start this application from wherever it is installed; upstream's workflows were fixed to `/Applications/Tabby.app`.
 - `TABBY_PLUS_USER_DATA_DIR` starts a fully separate instance (own lock, window state and remembered tabs) for test runs.
 - Product name "Tabby Plus", app ID `org.tabbyplus`, own user-data directory (`tabby-plus`), URL scheme `tabby-plus://`, Explorer context-menu keys and Linux package name, so it installs side by side with Tabby.
 - Upstream crash reporting (Sentry), usage analytics (Mixpanel) and auto-update are disabled.
