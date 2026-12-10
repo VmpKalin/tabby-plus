@@ -165,7 +165,7 @@ try {
         const digest = fs.existsSync(target) ? await sha256(target) : 'missing'
         record('download: resumed from the .part over exec-offset, sha256 matches large.bin.sha256',
             job.state === 'done' && digest === expected && !fs.existsSync(target + PART_SUFFIX) && asked[0]?.actions.includes('resume'),
-            `state=${job.state} note="${job.note}" resumedFrom=${partSize} sha256=${digest} in ${Date.now() - started} ms`)
+            `state=${job.state} note="${job.note}" error="${job.error ?? ""}" resumedFrom=${partSize} sha256=${digest} in ${Date.now() - started} ms`)
     }
 
     // --- 2. download, cancelled mid-way, server without a shell: starts over ---------------------
