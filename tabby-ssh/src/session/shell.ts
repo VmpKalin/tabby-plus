@@ -43,15 +43,16 @@ export class SSHShellSession extends BaseSession {
         this.logger.debug('Opening shell')
 
         const ssh = this.ssh
-        let usesRemoteCommand = false
+        const channelState = { usesRemoteCommand: false }
+        const notices: string[] = []
         try {
             this.shell = await openShellChannelForProfile({
                 openShellChannel: options => {
-                    usesRemoteCommand = !!options.remoteCommand
+                    channelState.usesRemoteCommand = !!options.remoteCommand
                     return ssh.openShellChannel(options)
                 },
                 openExecChannel: command => ssh.openExecChannel(command),
-            }, this.profile, notice => this.emitServiceMessage(notice))
+            }, this.profile, notice => notices.push(notice))
         } catch (err) {
             if (err.toString().includes('Unable to request X11')) {
                 this.emitServiceMessage('    Make sure `xauth` is installed on the remote side')
@@ -89,8 +90,14 @@ export class SSHShellSession extends BaseSession {
         // Must run after the output subscriptions above are wired, otherwise the
         // command echo and anything the remote prints in response is dropped.
         // Not with tmux: the `cd` would be typed into whatever is running in the attached session
-        if (this.profile.options.cwd && !usesRemoteCommand) {
+        if (this.profile.options.cwd && !channelState.usesRemoteCommand) {
             this.changeInitialDirectory(this.profile.options.cwd)
+        }
+
+        if (notices.length) {
+            // On the next tick: the tab clears its screen right after start() resolves
+            // (clearServiceMessagesOnConnect), which would wipe a notice printed now.
+            setTimeout(() => notices.forEach(x => this.emitServiceMessage(x)))
         }
     }
 

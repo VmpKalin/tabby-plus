@@ -42,31 +42,6 @@ export function resolveSSHTerminalType (term: unknown): string {
     return term.trim() || DEFAULT_SSH_TERMINAL_TYPE
 }
 
-/**
- * @param onNotice receives one line when the profile asks for tmux but a normal shell is opened instead
- */
-export async function openShellChannelForProfile<T> (
-    ssh: SSHShellChannelOpener<T>,
-    profile: SSHShellProfile,
-    onNotice?: (message: string) => void,
-): Promise<T> {
-    const options: SSHShellChannelOptions = {
-        x11: profile.options.x11,
-        term: profile.options.term,
-    }
-    const tmux = await resolveTmuxShellCommand(
-        profile.options.tmuxSession,
-        ssh.openExecChannel ? command => ssh.openExecChannel!(command) : null,
-    )
-    if (tmux.notice) {
-        onNotice?.(tmux.notice)
-    }
-    if (tmux.command) {
-        options.remoteCommand = tmux.command
-    }
-    return ssh.openShellChannel(options)
-}
-
 export function requestShellPTY (channel: Pick<Channel, 'requestPTY'>, options: Pick<SSHShellChannelOptions, 'term'>): Promise<void> {
     return channel.requestPTY(resolveSSHTerminalType(options.term), {
         columns: 80,
@@ -135,28 +110,29 @@ export type TmuxAvailability = 'present' | 'missing' | 'unknown'
  * a version line means "not installed"; a timeout or a refused channel means "cannot tell".
  */
 export async function probeTmux (openExecChannel: SSHExecChannelOpener, timeoutMs = 5000): Promise<TmuxAvailability> {
-    let channel: SSHExecChannelLike
-    try {
-        channel = await openExecChannel(TMUX_PROBE_COMMAND)
-    } catch {
+    const channel = await openExecChannel(TMUX_PROBE_COMMAND).catch(() => null)
+    if (!channel) {
         return 'unknown'
     }
     return new Promise<TmuxAvailability>(resolve => {
         const chunks: Uint8Array[] = []
         const subscriptions: { unsubscribe: () => void }[] = []
+        let timer: ReturnType<typeof setTimeout> | null = null
         let done = false
         const finish = (result: TmuxAvailability) => {
             if (done) {
                 return
             }
             done = true
-            clearTimeout(timer)
+            if (timer) {
+                clearTimeout(timer)
+            }
             // Deferred: a buffered event can end the probe while subscribe() is still running
             setTimeout(() => subscriptions.forEach(x => x.unsubscribe()))
             resolve(result)
         }
         const seen = () => isTmuxVersionOutput(Buffer.concat(chunks).toString('utf8'))
-        const timer = setTimeout(() => {
+        timer = setTimeout(() => {
             channel.close?.().catch(() => null)
             finish('unknown')
         }, timeoutMs)
@@ -189,7 +165,7 @@ export async function resolveTmuxShellCommand (
     openExecChannel: SSHExecChannelOpener | null,
     timeoutMs?: number,
 ): Promise<TmuxShellCommand> {
-    let name: string | null
+    let name: string | null = null
     try {
         name = normalizeTmuxSessionName(tmuxSession)
     } catch (error) {
@@ -202,4 +178,29 @@ export async function resolveTmuxShellCommand (
         return { command: null, notice: 'tmux is not installed on this host - opening a normal shell instead' }
     }
     return { command: buildTmuxAttachCommand(name), notice: null }
+}
+
+/**
+ * @param onNotice receives one line when the profile asks for tmux but a normal shell is opened instead
+ */
+export async function openShellChannelForProfile<T> (
+    ssh: SSHShellChannelOpener<T>,
+    profile: SSHShellProfile,
+    onNotice?: (message: string) => void,
+): Promise<T> {
+    const options: SSHShellChannelOptions = {
+        x11: profile.options.x11,
+        term: profile.options.term,
+    }
+    const tmux = await resolveTmuxShellCommand(
+        profile.options.tmuxSession,
+        ssh.openExecChannel ? command => ssh.openExecChannel!(command) : null,
+    )
+    if (tmux.notice) {
+        onNotice?.(tmux.notice)
+    }
+    if (tmux.command) {
+        options.remoteCommand = tmux.command
+    }
+    return ssh.openShellChannel(options)
 }
