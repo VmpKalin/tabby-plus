@@ -1,0 +1,53 @@
+.modal-body
+    input.form-control.form-control-lg(
+        type='text',
+        [(ngModel)]='filter',
+        autofocus,
+        #input,
+        [placeholder]='"Jump to a tab, host or folder"|translate',
+        (ngModelChange)='onFilterChange()'
+    )
+
+    .list-group.list-group-light(*ngIf='rows.length')
+        a.list-group-item.list-group-item-action.d-flex.align-items-center(
+            *ngFor='let row of rows; let i = index; trackBy: trackRow',
+            #row,
+            (click)='onRowClick(row, $event)',
+            [class.active]='selectedIndex == i'
+        )
+            span.type-badge.badge.me-2([attr.data-type]='row.item.type') {{row.typeLabel}}
+            profile-icon.me-2(
+                *ngIf='row.item.icon',
+                [icon]='row.item.icon',
+                [color]='row.item.color'
+            )
+            i.fas.fa-star.favorite.me-2(*ngIf='isFavorite(row)')
+            .title.me-2 {{row.item.title}}
+            .host.me-2(*ngIf='row.item.host') {{row.item.host}}
+            .cwd.me-2(*ngIf='row.item.cwd', [title]='row.item.cwd') {{row.item.cwd}}
+            .detail.text-muted(*ngIf='row.item.detail') {{row.item.detail}}
+            .ms-auto
+            ng-container(*ngIf='selectedIndex == i && row.item.profileId')
+                button.btn.btn-sm.btn-link.action(
+                    (click)='toggleFavorite(row, $event)',
+                    [title]='"Toggle favourite (Ctrl-D)"|translate'
+                )
+                    i.fa-star([class.fas]='isFavorite(row)', [class.far]='!isFavorite(row)')
+                button.btn.btn-sm.btn-link.action(
+                    (click)='editMeta(row, $event)',
+                    [title]='"Tags, note & favourite… (Ctrl-E)"|translate'
+                )
+                    i.fas.fa-pencil
+            .time.text-muted.ms-2(*ngIf='row.time') {{row.time}}
+
+    .empty.text-muted(*ngIf='!rows.length', translate) Nothing found
+
+    .hints.text-muted.d-flex
+        span(*ngIf='hiddenCount') +{{hiddenCount}}
+        .ms-auto
+        span(translate) Filters: t: tabs, h: hosts, f: folders, x: tmux
+        span ↑↓
+        span Enter
+        span(translate) Ctrl-Enter: open new
+        span(translate) Ctrl-D: favourite
+        span(translate) Ctrl-E: tags & note

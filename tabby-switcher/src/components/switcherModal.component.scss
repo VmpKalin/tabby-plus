@@ -1,0 +1,98 @@
+.modal-body {
+    padding: 0;
+}
+
+input {
+    border-radius: 0;
+    border: none;
+}
+
+.list-group {
+    max-height: 65vh;
+    overflow: auto;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    padding: 10px 15px;
+}
+
+.list-group-item {
+    white-space: nowrap;
+    cursor: pointer;
+    min-height: 2.4rem;
+}
+
+.type-badge {
+    flex: none;
+    width: 4.2rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    font-weight: normal;
+    background: rgba(128, 128, 128, .35);
+
+    &[data-type=tab], &[data-type=pane] { background: rgba(60, 140, 220, .55); }
+    &[data-type=host] { background: rgba(70, 170, 100, .55); }
+    &[data-type=folder] { background: rgba(200, 150, 50, .55); }
+    &[data-type=tmux] { background: rgba(160, 100, 210, .55); }
+    &[data-type=workspace], &[data-type=parked] { background: rgba(210, 100, 120, .55); }
+}
+
+profile-icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+}
+
+.favorite {
+    flex: none;
+    color: #e3b341;
+}
+
+.title {
+    flex: 0 1 auto;
+    min-width: 4rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.host, .cwd {
+    flex: 0 2 auto;
+    min-width: 3rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: .8;
+    font-size: .9em;
+}
+
+.detail {
+    flex: 0 3 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: .9em;
+}
+
+.time {
+    flex: none;
+    font-size: .85em;
+    font-variant-numeric: tabular-nums;
+}
+
+.action {
+    flex: none;
+    padding: 0 .35rem;
+    line-height: 1;
+}
+
+.empty {
+    padding: 1.5rem;
+    text-align: center;
+}
+
+.hints {
+    padding: .35rem 1rem;
+    font-size: .8em;
+    gap: .25rem 1rem;
+    flex-wrap: wrap;
+    border-top: 1px solid rgba(128, 128, 128, .2);
+}
