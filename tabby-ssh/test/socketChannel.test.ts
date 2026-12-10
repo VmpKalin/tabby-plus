@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { setImmediate, setTimeout } from 'node:timers/promises'
 import { Subject } from 'rxjs'
 import { bridgeSocketToChannel } from '../src/session/socketChannel.ts'
+import { ForwardStats } from '../src/session/forwardState.ts'
 
 function channel () {
     return { data$: new Subject<Uint8Array>(), eof$: new Subject<void>(), closed$: new Subject<void>(),
@@ -152,4 +153,78 @@ test('ignores late data after EOF and cancels pending writes on session teardown
         assert.deepEqual(errors, [])
         assert.equal(remote.data$.observers.length, 0)
     } finally { release(); await pair.close() }
+})
+
+test('counts bytes in both directions and the open connection', { timeout: 10000 }, async t => {
+    const pair = await connected(), remote = channel(), owner = new Subject<void>()
+    t.after(async () => { owner.next(); await pair.close() })
+    const stats = new ForwardStats()
+    const errors: unknown[] = []
+    const received: Buffer[] = []
+    pair.client.on('data', data => received.push(data))
+    bridgeSocketToChannel(remote, pair.socket, { error: (...args) => errors.push(args) }, 'test', owner, stats)
+    try {
+        assert.equal(stats.connections, 1)
+        assert.equal(stats.totalConnections, 1)
+
+        pair.client.write('hello')
+        await waitFor(() => stats.bytesSent === 5, 'sent bytes to be counted')
+        pair.client.write(Buffer.alloc(1000))
+        await waitFor(() => stats.bytesSent === 1005, 'more sent bytes to be counted')
+
+        remote.data$.next(Buffer.from('response'))
+        remote.data$.next(new Uint8Array(92))
+        assert.equal(stats.bytesReceived, 100)
+        await waitFor(() => Buffer.concat(received).length === 100, 'the response to arrive')
+
+        const closed = once(pair.socket, 'close')
+        pair.client.end()
+        // The local side is half-closed until the remote end closes the channel too.
+        remote.eof$.next()
+        remote.closed$.next()
+        await closed
+        assert.equal(stats.connections, 0)
+        assert.equal(stats.totalConnections, 1)
+        // Late channel data after the socket is gone is not counted
+        remote.data$.next(Buffer.from('late'))
+        assert.equal(stats.bytesReceived, 100)
+        assert.deepEqual(errors, [])
+    } finally { owner.next(); await pair.close() }
+})
+
+test('does not count bytes of a write that failed', { timeout: 10000 }, async t => {
+    const pair = await connected(), remote = channel(), owner = new Subject<void>()
+    t.after(async () => { owner.next(); await pair.close() })
+    const stats = new ForwardStats()
+    remote.write = async () => { throw new Error('native write failed') }
+    bridgeSocketToChannel(remote, pair.socket, { error: () => undefined }, 'test', owner, stats)
+    try {
+        const closed = once(pair.socket, 'close')
+        pair.client.write('data')
+        await closed
+        assert.equal(stats.bytesSent, 0)
+        assert.equal(stats.connections, 0)
+    } finally { owner.next(); await pair.close() }
+})
+
+test('stopping the forward closes the connection and uncounts it exactly once', { timeout: 10000 }, async t => {
+    const pair = await connected(), remote = channel(), stop = new Subject<void>()
+    t.after(async () => { stop.next(); await pair.close() })
+    const stats = new ForwardStats()
+    let closedEvents = 0
+    const original = stats.connectionClosed.bind(stats)
+    stats.connectionClosed = () => { closedEvents++; original() }
+    bridgeSocketToChannel(remote, pair.socket, { error: () => undefined }, 'test', stop, stats)
+    try {
+        assert.equal(stats.connections, 1)
+        const closed = once(pair.socket, 'close')
+        const clientClosed = once(pair.client, 'close')
+        stop.next()
+        await closed
+        await clientClosed
+        await setImmediate()
+        assert.equal(pair.socket.destroyed, true)
+        assert.equal(stats.connections, 0)
+        assert.equal(closedEvents, 1)
+    } finally { await pair.close() }
 })
