@@ -13,7 +13,8 @@ Node 22 must be first on `PATH` (the test runner uses `--experimental-strip-type
 | `yarn lint` | ESLint over the repo | exit 0, no findings |
 | `yarn test:unit` | ssh-config parser, known_hosts, snippet variables, switcher ranking, transfer queue, workspaces, tmux parsing, SSH errors and backoff | 495 pass, 0 fail |
 | `yarn test:ssh-term` | Upstream SSH and terminal tests plus the fork's additions | 130 pass, 0 fail |
-| `yarn audit` in `app/` | Dependency advisories | 1 critical, 125 high, 82 moderate (see "Dependency audit") |
+| `yarn audit` (root) | Dependency advisories | 1 critical, 108 high, 34 moderate, 4 low after the 2026-12-10 update (see "Dependency audit") |
+| `yarn audit` in `app/` | Dependency advisories | 0 critical, 86 high, 44 moderate after the update |
 
 ## What was run by hand, and where
 
@@ -59,11 +60,32 @@ ConPTY, WSL, Pageant, the installer) can only be closed on a Windows machine.
 
 ## Dependency audit
 
-`yarn audit` in `app/` reports 1 critical (`cross-spawn`, through `patch-package`, a build-time tool),
-125 high (`tar` 88, `brace-expansion` 18, `undici` 12, `js-yaml` 3, `cross-spawn` 2, `electron-updater` 1,
-`builder-util-runtime` 1) and 82 moderate. These come from upstream's dependency tree; none were
-introduced by the fork (it adds no dependencies). They have not been triaged one by one. Auto-update is
-disabled in the fork, so the `electron-updater` path is not reachable.
+Triaged on 2026-12-10. Before: root 8 critical / 172 high / 75 moderate / 12 low; `app/` 1 critical / 125 high / 82 moderate.
+
+**Updated** (lockfile re-resolution inside the existing version ranges, plus one pin change; build, lint,
+both test suites and an app start were re-run afterwards):
+
+| Package | From → to | Where it runs |
+|---|---|---|
+| `electron` | 43.7.0 → 43.9.2 | the app itself |
+| `shell-quote` | 1.10.0 → 1.12.0 | the app (command-line editor, paste quoting, `proxyCommand`, URL handler) |
+| `js-yaml` (`app/`, `tabby-core`) | 4.1.0 → 4.3.3 (pin changed in `app/package.json`) | the app (config file) |
+| `cross-spawn` | 7.0.6 → 7.1.2, 6.0.6 → 6.0.10 | build tools |
+| `undici`, `ws`, `brace-expansion`, `minimatch`, `source-map-js`, `fast-uri`, `terser`, `@babel/core`, `tmp` 0.2.x, `ip-address` | latest patch in range | build tools; `brace-expansion`/`minimatch` also inside `@npmcli/arborist` in the app |
+
+**Still reported, with reason:**
+
+| Package | Severity | Ships in the app? | Why it is still there |
+|---|---|---|---|
+| `@angular/core`, `compiler`, `common` 15 | high / moderate | yes | No fix exists for Angular 15; the fix is a major Angular upgrade (upstream's decision). The advisories are about server-side rendering, `HttpTransferCache`, the HTTP client's XSRF handling and binding untrusted data into templates; the app has no SSR and its templates come from its own source. Judged by reading the advisory titles, not verified one by one. |
+| `tar` 7 through `@npmcli/arborist` | high | yes (plugin manager unpacks npm packages) | Fixed only in `tar` 8, which `@npmcli/arborist` 9 does not accept. Exposure: installing a malicious plugin package, which can run code anyway. |
+| `tar` 7 through `electron-builder`, `@electron/rebuild` | high | no | Same; packaging tools only. |
+| `loader-utils` 0.2.17, `json5` through `pug-html-loader` | critical / high | no | `pug-html-loader` 1.1.5 is the last release and pins the old loader. Runs only during the webpack build on the project's own files. |
+| `electron-updater` 5, `builder-util-runtime` | high | yes, unused | Auto-update is disabled in the fork. Must be upgraded to 6.x before an update feed is ever turned on. |
+| `minimatch`, `glob` through eslint, typedoc, electron-builder, patch-package | high / moderate | no (lint and build) | Fixed only in newer majors of the parent tools. |
+| `tmp` 0.0.33 through `patch-package` 6 | high | no | Needs `patch-package` 8 at the root. |
+| `@sentry/browser`, `cookie` through `@sentry/electron` 2 | moderate / low | yes, inactive | Sentry is initialised only when `TABBY_PLUS_SENTRY_DSN` is set. |
+| `uuid` through `electron-promise-ipc` | moderate | yes | The affected call form (`buf` argument) is in a code path not checked here. |
 
 # Checklist by area
 

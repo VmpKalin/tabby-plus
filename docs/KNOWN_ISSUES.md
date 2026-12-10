@@ -6,7 +6,7 @@ Collected from the work on each area. See [`TEST_PLAN.md`](TEST_PLAN.md) for wha
 
 - Nothing has been run on Windows or Linux yet; no Windows installer or Linux package has been built.
 - The vault uses PBKDF2-SHA512 (100k rounds, 8-byte salt) and AES-256-CBC without a MAC. Not changed; the proposal is in `FEATURE_AUDIT.md` under "Security".
-- `yarn audit` in `app/` reports 1 critical and 125 high advisories from the upstream dependency tree, not triaged.
+- `yarn audit` still reports advisories that need major upgrades (Angular 15, `tar` 7 inside `@npmcli/arborist`, `electron-updater` 5, `pug-html-loader`); see "Dependency audit" in `TEST_PLAN.md`. `electron-updater` must be upgraded before auto-update is enabled.
 - Unsigned macOS builds need an ad-hoc signature on Apple Silicon (`FORK.md`).
 - `patch-package` reports that upstream's `ansi-color` patch no longer applies (0.2.2 installed, patch is for 0.2.1); the install still succeeds.
 - New UI strings are English only.

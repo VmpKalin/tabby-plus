@@ -4,6 +4,10 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 ## Unreleased
 
+### Security
+
+- Updated Electron to 43.9.2, `shell-quote` to 1.12.0, `js-yaml` to 4.3.3 and the build-tool dependencies flagged by `yarn audit` (`cross-spawn`, `undici`, `ws`, `brace-expansion`, `minimatch` and others) to patched releases. Remaining advisories are listed with reasons in `docs/TEST_PLAN.md`.
+
 ### Fork identity
 
 - Product name "Tabby Plus", app ID `org.tabbyplus`, own user-data directory (`tabby-plus`), URL scheme `tabby-plus://`, Explorer context-menu keys and Linux package name, so it installs side by side with Tabby.
