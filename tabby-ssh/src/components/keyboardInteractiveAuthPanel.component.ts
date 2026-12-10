@@ -1,8 +1,9 @@
-import { Component, Input, Output, EventEmitter, ViewChild, ElementRef, ChangeDetectionStrategy, OnInit, ChangeDetectorRef } from '@angular/core'
+import { Component, Input, Output, EventEmitter, ViewChildren, ElementRef, ChangeDetectionStrategy, OnInit, AfterViewInit, ChangeDetectorRef, QueryList } from '@angular/core'
 import { PlatformService } from 'tabby-core'
 import { KeyboardInteractivePrompt } from '../session/ssh'
 import { SSHProfile } from '../api'
 import { PasswordStorageService } from '../services/passwordStorage.service'
+import { enterAction, firstEmptyIndex, promptLabel } from '../session/keyboardInteractive'
 
 const PROMPT_URL_REGEX = /https?:\/\/[^\s<>"']+/g
 const TRAILING_PROMPT_URL_PUNCTUATION = /[),.;:!?]+$/
@@ -12,19 +13,29 @@ interface PromptPart {
     url?: string
 }
 
+interface PromptField {
+    label: PromptPart[]
+    echo: boolean
+}
+
 @Component({
     selector: 'keyboard-interactive-auth-panel',
     templateUrl: './keyboardInteractiveAuthPanel.component.pug',
     styleUrls: ['./keyboardInteractiveAuthPanel.component.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class KeyboardInteractiveAuthComponent implements OnInit {
+export class KeyboardInteractiveAuthComponent implements OnInit, AfterViewInit {
     @Input() profile: SSHProfile
     @Input() prompt: KeyboardInteractivePrompt
+    /** Kept for API compatibility: all prompts of a round are shown at once now */
     @Input() step = 0
     @Output() done = new EventEmitter()
-    @ViewChild('input') input: ElementRef
+    @ViewChildren('input') inputs: QueryList<ElementRef<HTMLInputElement>>
     remember = false
+    fields: PromptField[] = []
+    instruction: PromptPart[] = []
+    /** A password-like prompt exists in this round, so "Save password" makes sense */
+    hasPasswordPrompt = false
 
     constructor (
         private passwordStorage: PasswordStorageService,
@@ -33,7 +44,19 @@ export class KeyboardInteractiveAuthComponent implements OnInit {
     ) {}
 
     async ngOnInit (): Promise<void> {
-        const savedPassword = await this.passwordStorage.loadPassword(this.profile)
+        this.fields = this.prompt.prompts.map(p => ({
+            label: this.parsePromptText(promptLabel(p.prompt)),
+            echo: p.echo ?? false,
+        }))
+        this.instruction = this.prompt.instruction ? this.parsePromptText(this.prompt.instruction) : []
+        this.hasPasswordPrompt = this.prompt.prompts.some((_p, i) => this.prompt.isAPasswordPrompt(i))
+
+        if (!this.hasPasswordPrompt) {
+            return
+        }
+        // Look the password up for the account that is actually being authenticated:
+        // the user name may have been typed in at connect time, and the prompt may belong to a jump host.
+        const savedPassword = await this.passwordStorage.loadPassword(this.prompt.profile ?? this.profile, this.prompt.username ?? undefined)
         if (savedPassword != null) {
             for (let i = 0; i < this.prompt.prompts.length; i++) {
                 if (this.prompt.isAPasswordPrompt(i) && !this.prompt.responses[i]) {
@@ -41,19 +64,18 @@ export class KeyboardInteractiveAuthComponent implements OnInit {
                 }
             }
             this.cdr.markForCheck()
+            setTimeout(() => this.focusField(firstEmptyIndex(this.prompt.responses)))
         }
     }
 
-    isPassword (): boolean {
-        return this.prompt.isAPasswordPrompt(this.step)
+    ngAfterViewInit (): void {
+        setTimeout(() => this.focusField(firstEmptyIndex(this.prompt.responses)))
     }
 
-    shouldEcho (): boolean {
-        return this.prompt.prompts[this.step].echo ?? false
-    }
-
-    getPromptParts (): PromptPart[] {
-        return this.parsePromptText(this.prompt.prompts[this.step].prompt)
+    get title (): string {
+        const account = this.prompt.username ? `${this.prompt.username}@` : ''
+        const host = (this.prompt.profile ?? this.profile).options.host
+        return `${account}${host}`
     }
 
     parsePromptText (text: string): PromptPart[] {
@@ -98,25 +120,36 @@ export class KeyboardInteractiveAuthComponent implements OnInit {
         }
     }
 
-    previous (): void {
-        if (this.step > 0) {
-            this.step--
+    /** Enter moves to the next field and submits from the last one. */
+    onEnter (index: number, event: Event): void {
+        event.preventDefault()
+        if (enterAction(index, this.fields.length) === 'submit') {
+            this.submit()
+        } else {
+            this.focusField(index + 1)
         }
-        this.input.nativeElement.focus()
     }
 
-    next (): void {
-        if (this.isPassword() && this.remember) {
-            this.passwordStorage.savePassword(this.profile, this.prompt.responses[this.step])
-        }
+    submit (): void {
+        // The session stores the password only after authentication has succeeded.
+        this.prompt.remember = this.hasPasswordPrompt && this.remember
+        this.prompt.respond()
+        this.done.emit()
+    }
 
-        if (this.step === this.prompt.prompts.length - 1) {
-            this.prompt.respond()
-            this.done.emit()
-            return
-        }
-        this.step++
-        this.input.nativeElement.focus()
+    cancel (): void {
+        this.prompt.reject()
+        this.done.emit()
+    }
+
+    trackByIndex (index: number): number {
+        return index
+    }
+
+    private focusField (index: number): void {
+        const input = this.inputs.get(index)?.nativeElement
+        input?.focus()
+        input?.select()
     }
 
     private isPromptUrl (url: string): boolean {

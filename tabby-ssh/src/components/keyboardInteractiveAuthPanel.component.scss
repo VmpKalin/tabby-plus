@@ -2,8 +2,24 @@
     display: flex;
     flex-direction: column;
     padding: 15px 20px;
+    // Many prompts on a small window must not push the buttons out of reach
+    max-height: 80%;
+    overflow-y: auto;
+}
+
+form {
+    max-width: 560px;
 }
 
 .prompt-text {
     white-space: pre-wrap;
+}
+
+.round-name {
+    font-weight: 600;
+}
+
+label.form-label {
+    display: block;
+    margin-bottom: 0.25rem;
 }
