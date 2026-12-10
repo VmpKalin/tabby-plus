@@ -13,3 +13,82 @@ files or new packages. When merging upstream, these are the only places conflict
 | 6 | `build/installer.nsh` | Uninstaller removes the fork's keys only; legacy Squirrel uninstall removed | Installer script |
 | 7 | `electron-builder.yml` | `appId`, `productName`, artifact names, URL scheme, Linux package/executable name | Packaging config |
 | 8 | `tabby-core/src/services/homeBase.service.ts`, `tabby-core/src/configDefaults.yaml` | Anonymous usage analytics never sent; default off | Hard-coded upstream Mixpanel token |
+| 9 | `scripts/vars.mjs`, root `package.json` | Fork plugin packages added to `builtinPlugins` and to the `test:unit` glob | Build lists |
+
+Patches made for individual features follow, grouped by area.
+
+## Switcher, host metadata, CLI (`tabby-switcher`)
+
+| File | Change | Why no extension point |
+|---|---|---|
+| `app/lib/cli.ts` | One more entry in the `commands` list: `ssh <target>` with a string positional `target` | The command list is a hardcoded array in the main process; `urlHandler.ts` validates `tabby-plus://` URLs against it, and `--help` is generated from it. Plugins (renderer) cannot add to it |
+
+Not patched: `CLIEvent.argv` in `tabby-core/src/api/cli.ts` has no `target` field; the handler reads it
+with a cast.
+
+## Parked tabs and workspaces (`tabby-workspaces`)
+
+| File | Change | Why no extension point |
+|---|---|---|
+| `tabby-core/src/services/app.service.ts` | New public `detachedTabs`, `detachTab(tab)`, `attachTab(tab, index?)`. `closeAllTabs()` also asks and destroys detached tabs. The `lastTabClosesWindow` check requires `detachedTabs` to be empty and ignores the closing of a detached tab. A destroyed tab is removed from `detachedTabs`. | Window-close and last-tab logic live in private subscribers of `AppService` and only consider `this.tabs`; a plugin can neither extend the list they use nor run before them. |
+| `tabby-core/test/detachedTabs.test.mjs` (new) | 11 tests that load the real `AppService` class from source with stubbed collaborators. | - |
+
+## Snippets (`tabby-snippets`)
+
+None. Everything goes through existing extension points (`ConfigProvider`, `HotkeyProvider`, `CommandProvider`,
+`SettingsTabProvider`) and public tab API.
+
+## tmux (`tabby-tmux`)
+
+| File | Change | Why no extension point |
+|---|---|---|
+| `tabby-ssh/src/api/interfaces.ts` | `SSHProfileOptions.tmuxSession: string \| null` | Profile options are a fixed interface |
+| `tabby-ssh/src/profiles.ts` | default `tmuxSession: null` | A key needs a default to exist on the config proxy |
+| `tabby-ssh/src/session/shellChannel.ts` | `remoteCommand` channel option; name normalisation, quoting, `tmux -V` probe, `resolveTmuxShellCommand`; `openShellChannelForProfile` is now async and takes an optional notice callback | The shell channel is opened by `tabby-ssh` itself; a plugin cannot choose exec over shell |
+| `tabby-ssh/src/session/ssh.ts` | `openShellChannel` body only: `requestExec(options.remoteCommand)` instead of `requestShell()` when set | Same |
+| `tabby-ssh/src/session/shell.ts` | `start()`: passes an exec-channel opener for the probe, prints the fallback notice after the tab's clear-on-connect, skips the initial `cd` for remote commands | Same |
+| `tabby-ssh/src/components/sshProfileSettings.component.{ts,pug}` | "Attach to a tmux session" row (toggle + name) on the Advanced tab, after "Reuse session for multiple tabs" | Profile settings are one component |
+| `tabby-ssh/test/tmuxShellChannel.test.ts` | new tests | |
+
+## SFTP browser (`tabby-sftp-plus`)
+
+| File | Change | Why no extension point |
+| --- | --- | --- |
+| `tabby-ssh/src/components/sftpDeleteModal.component.ts` (line 45) | `this.sftp.unlink(file.fullPath)` became `await this.sftp.unlink(file.fullPath)` | Bug fix inside the upstream modal: the unlink was not awaited, so `rmdir` of the parent could run while files were still being removed and fail on a non-empty directory. Required by the brief. |
+
+Nothing else outside `tabby-sftp-plus/` was changed. `tabby-ssh/src/session/sftp.ts` was not touched.
+
+## known_hosts and ssh-config import
+
+| File | Change | Why no extension point |
+|---|---|---|
+| `tabby-ssh/src/session/ssh.ts` | `verifyHostKey()` body replaced by a call to `SSHKnownHostsService.verify()`; unused import of the modal removed | Host key verification is a private method of `SSHSession` |
+| `tabby-ssh/src/services/sshKnownHosts.service.ts` | Rewritten: file-backed store, verification, prompt orchestration, list/forget, decision cache. `getFor()`/`store()` and the `KnownHost*` interfaces are gone (no other users in the repo) | The service was the config-backed store itself |
+| `tabby-ssh/src/components/hostKeyPromptModal.component.{ts,pug}` | Rewritten as a presentational dialog with four states; no accept path for changed/revoked keys | It offered "Accept and remember" for a changed key |
+| `tabby-ssh/src/config.ts` | New defaults `ssh.knownHostsFile`, `ssh.hashKnownHosts`, `ssh.configImport` | Config defaults of the plugin |
+| `tabby-ssh/src/components/sshSettingsTab.component.{ts,pug}` | New sections "Known hosts" and "Hosts from ~/.ssh/config" appended | Settings page of the plugin |
+| `tabby-ssh/src/components/sshProfileSettings.component.ts` | One line: jump-host list includes built-in profiles | Hard-coded filter |
+| `tabby-electron/src/sshImporters.ts` | `OpenSSHImporter` is a thin wrapper around the new pure module; old conversion code removed; honours `ssh.configImport`; signature-keyed cache; `os.homedir()` | The importer is the code being fixed |
+| New: `tabby-ssh/src/knownHosts/{knownHostsFormat,knownHostsStore,decisionCache}.ts`, `tabby-ssh/src/importCopy.ts`, `tabby-electron/src/sshConfigImport.ts` | Pure modules | — |
+
+No new npm dependencies.
+
+## SSH errors, reconnect, port forwards, 2FA form
+
+| File | Change | Why no extension point |
+|---|---|---|
+| `tabby-terminal/src/api/connectableTerminalTab.component.ts` | Disconnected state machine: status line with countdown, R/Enter/Ctrl+C/Esc handling (`sendInput` override), backoff timers cleared on destroy, hooks `getReconnectPolicy()`, `wasSessionLostUnexpectedly()`, `getReconnectTargetName()`, `lastConnectFailure` | Reconnect behaviour is hard-coded in this base class |
+| `tabby-terminal/src/api/reconnectBackoff.ts` (new) | Pure backoff schedule + key classification | — |
+| `tabby-terminal/src/index.ts` | One export line (`ReconnectPolicy`, `normalizeReconnectPolicy`, `DEFAULT_RECONNECT_POLICY`) | — |
+| `tabby-ssh/src/session/ssh.ts` | `start()`: pausable connect deadline, typed errors, host-key-rejected flag; `_handleAuth()`: tried/accepted method tracking, stored-password deletion only on rejection, keyboard-interactive saved-password/cancel/remember logic; forwards: `startPortForward`/`stopPortForward`/`restoreForwards`/`takeRestorableForwards`, `forwardsChanged$`, remote bound port, readable forward/key/agent messages; `connectionLost`. `verifyHostKey` and `openShellChannel` untouched | Session internals |
+| `tabby-ssh/src/session/forwards.ts` | Runtime state (`stats`, `boundPort`, `adHoc`, `stopped$`), socket tracking so stop closes connections, listener errors after startup | — |
+| `tabby-ssh/src/session/socketChannel.ts` | Optional `stats` argument: byte and connection counting | — |
+| `tabby-ssh/src/session/{errors,connectTimeout,forwardState,keyboardInteractive}.ts` (new) | Pure modules | — |
+| `tabby-ssh/src/components/sshTab.component.{ts,pug}` | Error output through the mapping, restricted multiplex retry, hop naming, cleanup of sessions that failed to start (they kept their jump host referenced), reconnect hooks, forward restore | — |
+| `tabby-ssh/src/components/sshPortForwardingModal.component.{ts,pug,scss}` | Panel with status, counters, start/stop/remove | — |
+| `tabby-ssh/src/components/sshPortForwardingConfig.component.{ts,pug}` | `showList` input (default true; profile settings unchanged) | — |
+| `tabby-ssh/src/components/keyboardInteractiveAuthPanel.component.{ts,pug,scss}` | One form per round, Cancel | — |
+| `tabby-ssh/src/reconnectConfig.ts`, `components/sshReconnectSettings.component.{ts,pug}` (new) | `ssh.reconnect.*` defaults and settings tab | Kept out of `config.ts` / `sshSettingsTab` (other owner) |
+| `tabby-ssh/src/index.ts` | Two provider lines, one declaration, two imports | — |
+
+Removed upstream behaviour: the toast "Could not set up port forward on {host}" for a failed jump tunnel (the terminal now shows the readable error once); the "Forwarded …/Stopped forwarding …" toasts of the Ports modal (the row shows the state).

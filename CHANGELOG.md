@@ -1,0 +1,100 @@
+# Changelog
+
+What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `4f0654da`, v1.0.238+49).
+
+## Unreleased
+
+### Fork identity
+
+- Product name "Tabby Plus", app ID `org.tabbyplus`, own user-data directory (`tabby-plus`), URL scheme `tabby-plus://`, Explorer context-menu keys and Linux package name, so it installs side by side with Tabby.
+- Upstream crash reporting (Sentry), usage analytics (Mixpanel) and auto-update are disabled.
+- `test-env/`: Docker SSH lab (jump chain, password, key-only, TOTP and multi-prompt hosts, tmux).
+
+### Switcher, host metadata, CLI (`tabby-switcher`)
+
+- Global switcher (`Ctrl-Shift-Space`, configurable under Hotkeys): fuzzy search over open tabs and
+  split panes, saved profiles of every type, and recent local folders. Multi-word queries, type
+  filters (`t:` `h:` `f:` `x:` `w:` `p:`), Ctrl-Enter to open a new instance.
+- Rows show type, title, host, working directory, running command and "3m ago" last activity.
+- Tags, a note and a favourite flag for every profile, including built-in and `~/.ssh/config` ones;
+  edit from the switcher (Ctrl-E, Ctrl-D) or the tab context menu. All of it is searchable, together
+  with user, port and group path.
+- Favourites and recently used hosts are listed first.
+- Recent local folders: Enter opens a new terminal there.
+- CLI: `tabby-plus ssh <profile name | ssh-config alias | [user@]host[:port]>`, also as
+  `tabby-plus://ssh?target=…`.
+- Linux: "Open Tabby Plus here" for Nautilus, Dolphin and Nemo, and instructions for Thunar, in
+  `extras/linux/`.
+- Extension point `SwitcherSourceProvider` for other plugins.
+
+### Parked tabs and workspaces (`tabby-workspaces`)
+
+- **Park tab**: tab context menu, command palette, Ctrl-Shift-H. The tab leaves the tab bar and keeps running.
+- **Parked tabs list**: toolbar button with a count badge (highlighted when a parked tab printed something),
+  Ctrl-Shift-J. Shows title, host / folder, time parked, time of last output; Unpark, Close (with
+  confirmation), Unpark all. "Unpark the last parked tab" and "Unpark all tabs" are also in the palette.
+- Parked tabs are remembered across restarts and re-open in the same folder / reconnect when unparked
+  (optionally at start-up).
+- Parked tabs no longer get lost on window close: they are asked like any other tab ("process still running")
+  and closed properly. "Last tab closes window" does not fire while parked tabs are running.
+- Optional desktop notification when the program in a parked local tab finishes.
+- **Save workspace…** / **Open workspace…**: all open tabs (or only the current one) with split layout,
+  profiles, working directories and optional per-pane start-up commands, under a name.
+- **Settings → Workspaces**: open, rename, edit commands, overwrite with the open tabs, delete.
+- Global switcher: parked tabs (`parked`) and saved workspaces (`workspace`) are listed.
+
+### Snippets (`tabby-snippets`)
+
+- Snippets: named commands with variables, opened with `Ctrl-Shift-X` (`⌘-Shift-S` on macOS), the `{…}` toolbar
+  button, the terminal context menu or the command palette.
+- Insert a snippet at the prompt (Enter) or run it (Ctrl/Cmd/Shift+Enter); the default action is configurable.
+- Variables: `{{name}}`, `{{name:default}}`, `{{env|dev|prod}}`, secret `{{!token}}`, and built-ins
+  `{{@host}}`, `{{@user}}`, `{{@cwd}}`, `{{@clipboard}}`; one prompt dialog with a live preview.
+- Go templates such as `docker ps --format '{{.Names}}'` work without escaping.
+- Snippets can be limited to hosts (patterns) and profiles, grouped, tagged and searched.
+- Multi-line snippets are sent as one bracketed paste; option to send to all panes of a split tab.
+- Settings → Snippets: add, edit, duplicate, delete, reorder, groups, JSON import and export.
+
+### tmux (`tabby-tmux`)
+
+- SSH profiles: new option **Attach to a tmux session** (Advanced tab). Connecting attaches to the named tmux
+  session and creates it if needed; reconnecting brings you back to the same session. Hosts without tmux get a
+  normal shell and a one-line notice.
+- New **tmux sessions** panel (toolbar button, command palette, optional hotkey): lists tmux sessions of every
+  connected SSH host, of running WSL distributions and of the local machine, with attach, new, rename and kill.
+- tmux sessions appear in the global switcher; choosing one focuses the tab attached to it or attaches in a
+  new tab.
+
+### SFTP browser (`tabby-sftp-plus`)
+
+- Added: SFTP Plus, a dual-pane file browser (local left, remote right) opened from an active SSH tab without a second login. Toolbar button, tab context menu entry and hotkey `sftp-plus` (unbound by default).
+- Added: panes with breadcrumbs and editable path, up / home / refresh, filter, sortable columns, multi-select, keyboard control (arrows, PageUp/PageDown, Home/End, Enter, Backspace, F2, Del, F5, F7, Tab, Ctrl+A), symlink markers, hidden-files toggle, Windows drive list.
+- Added: upload and download of files and folders by button, F5, Enter on a remote file, drag between panes, and drop from the OS file manager onto the remote pane.
+- Added: transfer queue panel with parallel limit, per-item and total progress, speed, ETA, pause, cancel, retry, clear finished, and a conflict dialog (overwrite / skip / rename / resume, apply to all).
+- Added: resumable transfers through `.part` files (upload by append; download through `tail`/`head` on the server when available), size check and optional sha256 check.
+- Added: rename, new folder, delete with confirmation, permissions dialog (checkboxes and octal, optional recursive), "edit locally" with upload on save. Local deletes go to the OS trash.
+- Added: readable error messages for common SFTP and file system failures.
+- Fixed: the built-in SFTP delete dialog could fail on folders because a file removal was not awaited.
+
+### known_hosts and ssh-config import
+
+- Host keys are now verified against and saved to the standard OpenSSH `known_hosts` file, shared with `ssh`, `scp` and `git`. Keys previously accepted in Tabby are still trusted.
+- A changed host key now **blocks** the connection and shows the expected and received fingerprints with the file and line of the old key. The key can only be replaced by removing the old one under Settings → SSH → Known hosts.
+- Hashed `known_hosts` entries, wildcards, negation, `[host]:port` entries and `@revoked` keys are supported; new entries can be written hashed (Settings → SSH).
+- A host that is known with other key types only now gets a clearly marked warning prompt.
+- Settings → SSH lists all known host keys (with filter) and lets you forget single entries.
+- `~/.ssh/config` import: fixed lowercase `host`, `ProxyJump` chains and `user@host:port` hops, IPv6/bind-address forwards, `Include` inside `Host` blocks, several `Host` aliases per line, `?` wildcards, quoted and Windows paths, `HOME` not set on Windows; `Match exec` commands are no longer executed while listing profiles.
+- New option to switch the `~/.ssh/config` import off, and "Copy to my profiles" to turn imported hosts into editable profiles (re-copying updates them without overwriting your edits).
+- Imported hosts can be selected as jump hosts in the profile editor.
+
+### SSH errors, reconnect, port forwards, 2FA form
+
+- SSH errors are readable: a short message, a hint what to check, and the original text after it. Covers authentication (with the methods tried and the ones the server accepts), unknown host, refused, timed out, unreachable, reset, non-SSH port, algorithm mismatch (with both lists), private key problems (missing file, wrong passphrase, public key selected, damaged/unsupported format), SSH agent not running, proxy failures, jump hosts (names the hop that failed), port forwards.
+- Connecting gives up after 20 s by default ("timed out after 20 s") instead of the operating system's timeout; the profile's "Ready timeout" still overrides it. The timeout no longer runs while the host key prompt is open.
+- A failed connection is no longer attempted twice: no duplicate password prompts, host key prompts or error lines.
+- A saved password is no longer deleted when the connection fails for another reason (network error, cancelled prompt, wrong one-time code).
+- Disconnected tabs say so: "Disconnected from host at 14:32 — press R to reconnect". A failed first connection ends in "press R to retry".
+- Automatic reconnect with exponential backoff for dropped connections (profile: "When session ends: Reconnect", or globally in Settings → SSH reconnect). Shows the countdown and attempt number; R reconnects now, Ctrl+C or Esc cancels. Sessions you end yourself (exit, logout, tmux detach, Disconnect) are not reconnected.
+- Port forwards added in the Ports panel come back after a reconnect.
+- Ports panel: status per forward (starting / listening / error / stopped), open connections, bytes sent and received, start/stop without removing, errors shown on the row ("Local port 8080 is already in use by another program"). Stopping a forward closes its open connections. Remote forwards on port 0 show the port the server chose.
+- Keyboard-interactive (2FA) dialog shows all prompts of a round in one form, Enter moves between fields, Cancel aborts cleanly; "Save password" is only offered for password prompts and never for one-time codes; a saved password answers a password-only round by itself.

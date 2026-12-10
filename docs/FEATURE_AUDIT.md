@@ -1,10 +1,48 @@
 # Feature audit
 
 What upstream Tabby (commit `4f0654da`, v1.0.238+49) already does for each required feature, what is
-missing, and where the fork adds it. Status is the state **in upstream**; the "Fork" column is updated as
-work lands. Evidence paths are relative to the repository root.
+missing, and where the fork adds it. The per-section tables give the state **in upstream**; "Final status in the fork" gives the result. Evidence paths are relative to the repository root.
 
 Legend: **Present** = meets the acceptance criteria, **Partial** = exists with gaps, **Missing** = not there.
+
+## Final status in the fork
+
+State of `main` after all feature branches were merged. "Checked" refers to the result rows (R…) in
+[`TEST_PLAN.md`](TEST_PLAN.md); everything was checked on macOS against the lab, nothing on Windows.
+The per-section tables further down describe **upstream** and are kept as the audit record.
+
+| # | Requirement | Status | How | Checked |
+|---|---|---|---|---|
+| 1 | Hosts in groups | Present (upstream) | — | Used throughout |
+| 1 | Tags, note, favourite per host | Implemented | `tabby-switcher` (profile keys, dialog, Ctrl-D/Ctrl-E in the switcher) | Unit tests; dialog not run (R30) |
+| 1 | Fuzzy search over hosts and tabs; recent and favourites first | Implemented | `tabby-switcher` | R2 |
+| 1 | Tab rename, colour, pin, reorder | Present (upstream) | — | Not re-checked |
+| 2 | Password, key file, key from vault; Ed25519/ECDSA/RSA; OpenSSH and PPK | Present (upstream, `russh`) | — | R7 (Ed25519, password); other key types not run |
+| 2 | Readable errors | Implemented | `tabby-ssh` errors module | Unit tests; R14 |
+| 2 | Auto-reconnect with backoff; "disconnected, press R" | Implemented, opt-in | `tabby-ssh`, `tabby-terminal` | R11 partly; R12 not run in the app |
+| 3 | `~/.ssh/config` import: Include, wildcards, forwards, ProxyJump; linked or copied; idempotent | Implemented | `tabby-ssh` own evaluator; `Match` supports only `all` and `originalhost` | Parser unit tests; not run in the app (R30) |
+| 4 | Local profiles (PowerShell, cmd, WSL, Git Bash) | Present (upstream) | — | Not run (Windows) |
+| 4 | Explorer "Open terminal here" into the running instance | Present (upstream), re-keyed for the fork | registry keys `…\shell\TabbyPlus` | Not run (Windows) |
+| 4 | Linux file-manager integration | **Partial** | Documented with ready-made entries in `extras/linux/` (Nautilus, Dolphin, Nemo, Thunar) | Not run on Linux |
+| 4 | CLI `open <path>`, `ssh <alias>` | Implemented | `app/lib/cli.ts`, `tabby-switcher` | R27 (packaged macOS build) |
+| 4 | Global (quake) hotkey; ConPTY | Present (upstream) | — | Not run (Windows) |
+| 5 | Splits, zoom | Present (upstream) | — | Not re-checked |
+| 5 | Named workspaces | Implemented | `tabby-workspaces` | R22 (save); open not checked |
+| 5 | Snippets with variables | Implemented | `tabby-snippets` | R21; variable unit tests |
+| 6 | Local, remote, dynamic forwards per host and ad hoc; panel with status, bytes, start/stop; port-in-use error | Implemented | `tabby-ssh` Ports panel | R13, R14 (local); remote and dynamic not run |
+| 7 | Jump hosts, chains with per-hop auth | Present (upstream) + per-hop host key checks | — | R8 (one hop); two hops not run in the app |
+| 7 | SSH agent (Windows OpenSSH agent, Pageant, `SSH_AUTH_SOCK`); agent forwarding opt-in | Present (upstream) | — | Not run |
+| 7 | Keyboard-interactive 2FA with several rounds | Implemented (new form) | `tabby-ssh` | R9, R10; multi-prompt host not run in the app |
+| 8 | Dual-pane SFTP from the active session, queue, progress, cancel, retry, chmod, rename, delete, mkdir | Implemented | `tabby-sftp-plus` | R23, R24; rest R25 (lab script) |
+| 8 | Resume | Implemented with a limit | Upload: SFTP append. Download: needs `tail` and `head` on the server, because `russh` has no seek; otherwise it starts over and says so | R24 |
+| 8 | Drag and drop; edit locally, upload on save | Implemented | `tabby-sftp-plus` | **Not run** (R26) |
+| 8 | Responsive with thousands of files | Implemented (virtual list) | `tabby-sftp-plus` | 4000-file folder in the lab script and a browser harness, not in the app window |
+| 9 | Read/write `~/.ssh/known_hosts`, hashed names, SHA256 prompt, changed key blocks, replace only by a separate action | Implemented | `tabby-ssh` | R4, R5, R6; unit tests |
+| 10 | Global switcher over tabs, panes, hosts, workspaces, recent folders, tmux sessions; under 100 ms with 50+ tabs | Implemented | `tabby-switcher` | R2, R3, R17, R22, R27 |
+| 11 | tmux: attach on connect, list/attach/create/rename/kill, switcher and panel, re-attach after reconnect | Implemented | `tabby-tmux` | R16, R17; sessions tab not run (R18); WSL path not run |
+| 12 | Park tabs, restore after restart | Implemented | `tabby-workspaces` | R19, R20 |
+| — | Secrets only in vault or keychain, never logged | Kept | New code stores no secrets; snippets' secret variables are never saved | R29 |
+| — | Vault strength | **Weak, unchanged** | PBKDF2-SHA512 100k, 8-byte salt, AES-256-CBC without a MAC. Proposal in "Security" below; crypto was not changed | — |
 
 ## 1. Host list, groups, search, tabs
 

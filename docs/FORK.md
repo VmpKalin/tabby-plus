@@ -57,6 +57,9 @@ yarn test:unit       # core/terminal/electron unit tests + fork plugin tests
 yarn test:ssh-term   # tabby-ssh tests
 ```
 
+Both test commands need Node 22 first on `PATH` (they use `--experimental-strip-types`); with Node 20 they
+fail before running any test. The manual checklist and recorded results are in [`TEST_PLAN.md`](TEST_PLAN.md).
+
 ## Packaging
 
 Run a normal build first, then:
@@ -71,6 +74,24 @@ node scripts/build-macos.mjs       # on macOS    -> dmg/zip (unsigned unless sig
 Native modules (`node-pty`, `russh`, `keytar`, …) are compiled for the host platform, so each installer has
 to be built on its own OS (or in CI: `.github/workflows/build.yml` has a matrix for all three).
 Set `ARCH=arm64` for ARM builds. Builds are unsigned unless the signing variables used by the scripts are set.
+
+### Unsigned macOS builds on Apple Silicon
+
+Without a signing identity the packaged app has no valid signature and macOS kills it at launch (exit 137).
+For local use, sign a copy ad hoc. Copy it out of any iCloud/Desktop-synced folder first, or `codesign`
+refuses with "resource fork, Finder information, or similar detritus not allowed":
+
+```bash
+ditto --norsrc --noextattr "dist/mac-arm64/Tabby Plus.app" "/Applications/Tabby Plus.app"
+codesign --force --deep -s - "/Applications/Tabby Plus.app"
+```
+
+The `.dmg` and `.zip` in `dist/` contain the unsigned app, so they need the same step after installing.
+
+## Linux file managers
+
+"Open Tabby Plus here" entries for Nautilus, Dolphin, Nemo and Thunar are in [`extras/linux/`](../extras/linux/README.md).
+They call `tabby-plus open <folder>` and have not been run on Linux yet.
 
 ## Adding a plugin package
 
