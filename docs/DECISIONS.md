@@ -21,3 +21,8 @@ One entry per decision: context, choice, reason. Newest at the bottom.
 **Context:** Upstream builds report to the author's Sentry project and update from Eugeny/tabby releases.
 **Choice:** Sentry initialises only when `TABBY_PLUS_SENTRY_DSN` is set; update checks are disabled until the fork has its own release feed.
 **Reason:** A modified build should not send crash reports to upstream, and an upstream update would replace the fork.
+
+## D5 — No usage analytics
+**Context:** Upstream sends `freshInstall`/`launch` events to the author's Mixpanel project when "anonymous usage data" is on (the default).
+**Choice:** The fork never sends them (`FORK_ANALYTICS_DISABLED`) and the setting defaults to off.
+**Reason:** Launches of a modified build should not be counted in upstream's statistics, and a personal tool needs no telemetry.

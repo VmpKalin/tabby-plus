@@ -12,3 +12,4 @@ files or new packages. When merging upstream, these are the only places conflict
 | 5 | `tabby-electron/src/services/shellIntegration.service.ts` | Registry keys/labels renamed to `TabbyPlus` / "Open Tabby Plus here" | Hard-coded keys |
 | 6 | `build/installer.nsh` | Uninstaller removes the fork's keys only; legacy Squirrel uninstall removed | Installer script |
 | 7 | `electron-builder.yml` | `appId`, `productName`, artifact names, URL scheme, Linux package/executable name | Packaging config |
+| 8 | `tabby-core/src/services/homeBase.service.ts`, `tabby-core/src/configDefaults.yaml` | Anonymous usage analytics never sent; default off | Hard-coded upstream Mixpanel token |

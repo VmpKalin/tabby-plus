@@ -4,6 +4,8 @@ import { v4 as uuidv4 } from 'uuid'
 import { ConfigService } from './config.service'
 import { PlatformService, BOOTSTRAP_DATA, BootstrapData, HostAppService } from '../api'
 
+const FORK_ANALYTICS_DISABLED = true
+
 @Injectable({ providedIn: 'root' })
 export class HomeBaseService {
     appVersion: string
@@ -45,6 +47,11 @@ export class HomeBaseService {
     }
 
     enableAnalytics (): void {
+        // Fork: usage events would be counted in upstream's Mixpanel project. Nothing is sent
+        // from this build; remove this guard only together with a project token of your own.
+        if (FORK_ANALYTICS_DISABLED) {
+            return
+        }
         if (!window.localStorage.analyticsUserID) {
             window.localStorage.analyticsUserID = uuidv4()
         }
