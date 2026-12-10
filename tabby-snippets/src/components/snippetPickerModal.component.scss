@@ -1,0 +1,54 @@
+// Same look as tabby-core's selector modal, which its component styles keep private
+.modal-body {
+    padding: 0;
+}
+
+.list-group {
+    max-height: 60vh;
+    overflow: auto;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    padding: 10px 15px;
+}
+
+.group-header {
+    display: block;
+    padding: 0 1rem;
+    margin: 15px 0 10px;
+    font-weight: bold;
+
+    &:first-child {
+        margin-top: 5px;
+    }
+}
+
+.title {
+    flex: none;
+}
+
+.description {
+    flex: 1 1 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: monospace;
+    font-size: 0.85em;
+}
+
+input {
+    border-radius: 0;
+    border: none;
+}
+
+.empty {
+    padding: 2rem;
+    text-align: center;
+}
+
+.hints {
+    padding: 8px 15px;
+    font-size: 0.85em;
+
+    a {
+        cursor: pointer;
+    }
+}

@@ -1,0 +1,11 @@
+.preview {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    max-height: 30vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    border-radius: 0.25rem;
+    background: rgba(0, 0, 0, 0.25);
+    user-select: text;
+}

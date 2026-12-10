@@ -1,0 +1,43 @@
+.modal-header
+    h5.m-0 {{snippet.name}}
+
+.modal-body
+    .mb-3(*ngFor='let variable of variables; trackBy: trackByName')
+        label.form-label
+            span {{variable.name}}
+            i.fas.fa-fw.fa-lock.ms-1.text-muted(*ngIf='variable.kind === "secret"')
+        select.form-control(
+            #field,
+            *ngIf='variable.kind === "choice"',
+            [(ngModel)]='values[variable.name]'
+        )
+            option(*ngFor='let choice of variable.choices', [ngValue]='choice') {{choice || ("(empty)"|translate)}}
+        input.form-control(
+            #field,
+            *ngIf='variable.kind === "secret"',
+            type='password',
+            autocomplete='new-password',
+            [(ngModel)]='values[variable.name]'
+        )
+        input.form-control(
+            #field,
+            *ngIf='variable.kind !== "choice" && variable.kind !== "secret"',
+            type='text',
+            autocomplete='off',
+            spellcheck='false',
+            [(ngModel)]='values[variable.name]'
+        )
+        .form-text.text-muted(*ngIf='variable.kind === "secret"', translate) Not stored and not shown in the preview
+        .form-text.text-muted(*ngIf='variable.kind === "builtin"', translate) Could not be read from this terminal
+
+    label.form-label(translate) Preview
+    pre.preview {{preview}}
+
+.modal-footer
+    button.btn.btn-primary((click)='submit(action)')
+        span(*ngIf='action === "insert"', translate) Insert
+        span(*ngIf='action === "run"', translate) Run
+    button.btn.btn-secondary((click)='submit(alternateAction)')
+        span(*ngIf='alternateAction === "insert"', translate) Insert
+        span(*ngIf='alternateAction === "run"', translate) Run
+    button.btn.btn-danger((click)='cancel()', translate) Cancel
