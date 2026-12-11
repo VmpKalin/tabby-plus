@@ -1,4 +1,4 @@
-import { ConfigProvider } from 'tabby-core'
+import { ConfigProvider, Platform } from 'tabby-core'
 
 /** @hidden */
 export class TmuxConfigProvider extends ConfigProvider {
@@ -8,5 +8,9 @@ export class TmuxConfigProvider extends ConfigProvider {
         },
     }
 
-    platformDefaults = { }
+    platformDefaults = {
+        [Platform.macOS]: { hotkeys: { 'tmux-sessions': ['⌘-Shift-M'] } },
+        [Platform.Windows]: { hotkeys: { 'tmux-sessions': ['Ctrl-Shift-M'] } },
+        [Platform.Linux]: { hotkeys: { 'tmux-sessions': ['Ctrl-Shift-M'] } },
+    }
 }

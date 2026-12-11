@@ -5,6 +5,8 @@ export class SidebarConfigProvider extends ConfigProvider {
     defaults = {
         sidebar: {
             collapsed: false,
+            /** Version of the one-time hotkey default migration that has run on this config */
+            hotkeyDefaults: 0,
         },
         hotkeys: {
             'toggle-sidebar': [],

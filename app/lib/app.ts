@@ -14,6 +14,55 @@ import { PTYManager } from './pty'
 import { logMainError } from './errors'
 import { PRODUCT_NAME } from './branding'
 
+type ActionMenuItem = { type: 'separator' } | { type: 'role', role: string } | { type: 'hotkey', id: string, label: string, accelerator?: string }
+interface ActionMenu { label: string, items: ActionMenuItem[] }
+
+const ACTION_MENU_ROLES = ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll', 'togglefullscreen', 'toggleDevTools']
+
+/** Shown until a window has reported the action menus */
+const FALLBACK_MENUS: MenuItemConstructorOptions[] = [
+    {
+        label: 'Edit',
+        submenu: [
+            { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+            { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'delete' }, { role: 'selectAll' },
+        ],
+    },
+    {
+        label: 'View',
+        submenu: [{ role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }],
+    },
+]
+
+/** The menu description comes from a renderer: keep only what has the expected shape */
+export function sanitizeActionMenus (input: unknown): ActionMenu[]|null {
+    if (!Array.isArray(input)) {
+        return null
+    }
+    const text = (x: unknown, max: number): x is string => typeof x === 'string' && x.length > 0 && x.length <= max
+    const menus: ActionMenu[] = []
+    for (const menu of input.slice(0, 12)) {
+        if (!menu || !text(menu.label, 60) || !Array.isArray(menu.items)) {
+            continue
+        }
+        const items: ActionMenuItem[] = []
+        for (const item of menu.items.slice(0, 60)) {
+            if (item?.type === 'separator') {
+                items.push({ type: 'separator' })
+            } else if (item?.type === 'role' && ACTION_MENU_ROLES.includes(item.role)) {
+                items.push({ type: 'role', role: item.role })
+            } else if (item?.type === 'hotkey' && text(item.id, 200) && text(item.label, 200)) {
+                const accelerator = text(item.accelerator, 60) && /^[A-Za-z0-9+=\-[\],.;'/\\`]+$/.test(item.accelerator) ? item.accelerator : undefined
+                items.push({ type: 'hotkey', id: item.id, label: item.label, accelerator })
+            }
+        }
+        if (items.length) {
+            menus.push({ label: menu.label, items })
+        }
+    }
+    return menus.length ? menus : null
+}
+
 export class Application {
     private tray?: Tray
     private ptyManager = new PTYManager()
@@ -21,6 +70,7 @@ export class Application {
     private cachedPlasmaVersion?: [number, number] | null
     private globalHotkey$ = new Subject<void>()
     private quitRequested = false
+    private actionMenus: ActionMenu[]|null = null
     userPluginsPath: string
 
     // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
@@ -37,6 +87,12 @@ export class Application {
         ipcMain.handle('app:save-config', async (event, config) => {
             await saveConfig(config)
             this.broadcastExcept('host:config-change', event.sender, config)
+        })
+
+        // Tabby Plus: the renderer describes the action menus (it knows the actions and key bindings)
+        ipcMain.on('app:set-menu', (_event, menus) => {
+            this.actionMenus = sanitizeActionMenus(menus)
+            this.setupMenu()
         })
 
         ipcMain.on('app:register-global-hotkey', (_event, specs) => {
@@ -301,6 +357,31 @@ export class Application {
         this.windows[this.windows.length - 1].passCliArguments(argv, cwd, true)
     }
 
+    private actionMenuTemplate (menu: ActionMenu): MenuItemConstructorOptions {
+        return {
+            label: menu.label,
+            submenu: menu.items.map((item): MenuItemConstructorOptions => {
+                if (item.type === 'separator') {
+                    return { type: 'separator' }
+                }
+                if (item.type === 'role') {
+                    return { role: item.role as any }
+                }
+                return {
+                    label: item.label,
+                    accelerator: item.accelerator,
+                    click: async () => {
+                        if (!this.hasWindows()) {
+                            await this.newWindow()
+                        }
+                        const target = this.windows.find(x => x.isFocused()) ?? this.windows[0]
+                        target.send('host:menu-hotkey', item.id)
+                    },
+                }
+            }),
+        }
+    }
+
     private setupMenu () {
         const template: MenuItemConstructorOptions[] = [
             {
@@ -335,28 +416,7 @@ export class Application {
                     },
                 ],
             },
-            {
-                label: 'Edit',
-                submenu: [
-                    { role: 'undo' },
-                    { role: 'redo' },
-                    { type: 'separator' },
-                    { role: 'cut' },
-                    { role: 'copy' },
-                    { role: 'paste' },
-                    { role: 'pasteAndMatchStyle' },
-                    { role: 'delete' },
-                    { role: 'selectAll' },
-                ],
-            },
-            {
-                label: 'View',
-                submenu: [
-                    { role: 'toggleDevTools' },
-                    { type: 'separator' },
-                    { role: 'togglefullscreen' },
-                ],
-            },
+            ...this.actionMenus ? this.actionMenus.map(menu => this.actionMenuTemplate(menu)) : FALLBACK_MENUS,
             {
                 role: 'window',
                 submenu: [
@@ -380,7 +440,8 @@ export class Application {
         ]
 
         if (process.env.TABBY_DEV) {
-            template[2].submenu!['unshift']({ role: 'reload' })
+            const view = template.find(x => x.label === 'View')
+            view?.submenu?.['unshift']({ role: 'reload' })
         }
 
         Menu.setApplicationMenu(Menu.buildFromTemplate(template))

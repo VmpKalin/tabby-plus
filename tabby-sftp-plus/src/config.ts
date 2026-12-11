@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core'
-import { ConfigProvider, HotkeyDescription, HotkeyProvider, TranslateService } from 'tabby-core'
+import { ConfigProvider, Platform, HotkeyDescription, HotkeyProvider, TranslateService } from 'tabby-core'
 
 /** @hidden */
 export class SftpPlusConfigProvider extends ConfigProvider {
@@ -16,7 +16,11 @@ export class SftpPlusConfigProvider extends ConfigProvider {
         },
     }
 
-    platformDefaults = { }
+    platformDefaults = {
+        [Platform.macOS]: { hotkeys: { 'sftp-plus': ['⌘-Shift-Y'] } },
+        [Platform.Windows]: { hotkeys: { 'sftp-plus': ['Ctrl-Shift-Y'] } },
+        [Platform.Linux]: { hotkeys: { 'sftp-plus': ['Ctrl-Shift-Y'] } },
+    }
 }
 
 /** @hidden */

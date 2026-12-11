@@ -1,9 +1,9 @@
-import { ConfigProvider } from 'tabby-core'
+import { ConfigProvider, Platform } from 'tabby-core'
 
 /** @hidden */
 export class ImportConfigProvider extends ConfigProvider {
     defaults = {
-        import: {
+        'import': {
             // Print what the other terminal has on screen into the imported tab (macOS Terminal)
             scrollback: true,
             scrollbackLines: 5000,
@@ -13,5 +13,9 @@ export class ImportConfigProvider extends ConfigProvider {
         },
     }
 
-    platformDefaults = {}
+    platformDefaults = {
+        [Platform.macOS]: { hotkeys: { 'import-terminal': ['⌘-Shift-O'] } },
+        [Platform.Windows]: { hotkeys: { 'import-terminal': ['Ctrl-Shift-O'] } },
+        [Platform.Linux]: { hotkeys: { 'import-terminal': ['Ctrl-Shift-O'] } },
+    }
 }

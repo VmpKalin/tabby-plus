@@ -26,6 +26,7 @@ import { ExportTerminalContextMenu } from './terminalContextMenu'
 import { OpenSSHImporter, PrivateKeyLocator, StaticFileImporter } from './sshImporters'
 import { ElectronPTYInterface } from './pty'
 import { PathDropDecorator } from './pathDrop'
+import { AppMenuService } from './services/appMenu.service'
 
 import { CmderShellProvider } from './shells/cmder'
 import { Cygwin32ShellProvider } from './shells/cygwin32'
@@ -97,6 +98,7 @@ export default class ElectronModule {
         themeService: ThemesService,
         app: AppService,
         dockMenu: DockMenuService,
+        appMenu: AppMenuService,
     ) {
         config.ready$.toPromise().then(() => {
             touchbar.update()
@@ -105,6 +107,7 @@ export default class ElectronModule {
                 docking.dock()
             })
             this.registerGlobalHotkey()
+            appMenu.start()
             this.updateVibrancy()
             this.updateWindowControlsColor()
         })

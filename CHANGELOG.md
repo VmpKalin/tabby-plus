@@ -8,6 +8,12 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 - Updated Electron to 43.9.2, `shell-quote` to 1.12.0, `js-yaml` to 4.3.3 and the build-tool dependencies flagged by `yarn audit` (`cross-spawn`, `undici`, `ws`, `brace-expansion`, `minimatch` and others) to patched releases. Remaining advisories are listed with reasons in `docs/TEST_PLAN.md`.
 
+### Application menu and hotkey hints
+
+- macOS menu bar: new menus Shell, Edit, View, Tabs and Tools list the application's actions (new tab, profiles, switcher, import, split, pane focus, park, snippets, workspaces, SFTP, tmux, …) with the key bindings currently set in Settings → Hotkeys. The menu follows changes of the bindings.
+- Tooltips of the buttons in the tab column show the button's hotkey, e.g. "Snippets… (⌘⇧S)".
+- New default hotkeys: import a terminal `⌘-Shift-O`, SFTP browser `⌘-Shift-Y`, tmux sessions `⌘-Shift-M` (`Ctrl-Shift-…` on Windows and Linux). Configs that had saved these as unbound get them once.
+
 ### Terminal list in a side column (`tabby-sidebar`)
 
 - Open terminals are listed in a column on the left by default (`appearance.tabsLocation: left`; top, bottom and right are still available in Settings → Appearance).

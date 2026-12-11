@@ -40,4 +40,5 @@ export { LocaleService, TabbyFormatedDatePipe } from '../services/locale.service
 export { CommandService } from '../services/commands.service'
 export { TranslateService } from '@ngx-translate/core'
 export * from '../utils'
+export * from '../hotkeyLabel'
 export { UTF8Splitter } from '../utfSplitter'

@@ -102,3 +102,12 @@ Removed upstream behaviour: the toast "Could not set up port forward on {host}" 
 | `package.json` | Both plugins in the `test:unit` glob | Test list |
 | `extras/automator-workflows/*` | Renamed to "… Tabby Plus …", executable path replaced by a placeholder, signatures removed | Shipped resource |
 | `tabby-electron/src/services/shellIntegration.service.ts`, `src/automator.ts` (new) | Fill the placeholder on install; refresh on start on macOS | Lives in the platform plugin |
+
+## Application menu, hotkey hints
+
+| File | Change | Why not a plugin |
+|---|---|---|
+| `app/lib/app.ts` | `app:set-menu` IPC, validated action menus between the application menu and Window; fallback Edit/View until a window reports | The menu is owned by the main process |
+| `tabby-core/src/services/hotkeys.service.ts` | Public `trigger(id)` | `emitHotkeyOn` is private |
+| `tabby-core/src/components/appRoot.component.{ts,pug}`, `src/hotkeyLabel.ts` (new), `src/api/index.ts` | Toolbar tooltips with the hotkey; helper exported | Toolbar is rendered by core |
+| `tabby-electron/src/appMenu.ts`, `services/appMenu.service.ts` (new), `src/index.ts` | Menu layout and service; one constructor parameter and one call | Needs the IPC renderer of the platform plugin |

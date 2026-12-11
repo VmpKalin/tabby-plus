@@ -356,6 +356,15 @@ export class HotkeysService {
         }
     }
 
+    /** Tabby Plus: runs a hotkey's action without its keys being pressed (application menu) */
+    trigger (hotkey: string): void {
+        if (!this.isEnabled()) {
+            return
+        }
+        this._hotkey.next(hotkey)
+        this._hotkeyOff.next(hotkey)
+    }
+
     private emitHotkeyOn (hotkey: string) {
         if (this.pressedHotkey) {
             if (this.pressedHotkey !== hotkey) {

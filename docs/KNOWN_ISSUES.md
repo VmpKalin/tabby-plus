@@ -13,6 +13,12 @@ Collected from the work on each area. See [`TEST_PLAN.md`](TEST_PLAN.md) for wha
 
 ## By area
 
+### Application menu
+
+- macOS only (Windows and Linux windows have no menu bar).
+- Key bindings of several strokes and bindings without a modifier are listed without a shortcut; a combination used by two actions is shown on the first only.
+- Whether a key press that is also a menu shortcut could run its action twice was not observable in automated tests; a 400 ms guard is in place. Report it if an action fires twice.
+
 ### Terminal list in a side column, import (`tabby-sidebar`, `tabby-import`)
 
 - macOS "Open Tabby Plus here" is only offered in a packaged build, not in `yarn start`. It was verified by running the installed workflow with `automator`, not by clicking it in Finder. After turning it on, macOS may need the service enabled under System Settings → Keyboard → Keyboard Shortcuts → Services. The workflow names the application's path; after moving the application, start it once and the path is refreshed.

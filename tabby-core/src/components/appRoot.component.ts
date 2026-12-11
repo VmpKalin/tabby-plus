@@ -6,6 +6,7 @@ import { CdkDragDrop } from '@angular/cdk/drag-drop'
 
 import { HostAppService, Platform } from '../api/hostApp'
 import { HotkeysService } from '../services/hotkeys.service'
+import { hotkeyBindings, labelWithHotkey } from '../hotkeyLabel'
 import { Logger, LogService } from '../services/log.service'
 import { ConfigService } from '../services/config.service'
 import { ThemesService } from '../services/themes.service'
@@ -227,6 +228,14 @@ export class AppRootComponent {
     private async getToolbarButtons (aboveZero: boolean): Promise<Command[]> {
         return (await this.commands.getCommands({ tab: this.app.activeTab ?? undefined }))
             .filter(x => x.locations.includes(aboveZero ? CommandLocation.RightToolbar : CommandLocation.LeftToolbar))
+    }
+
+    /** Tabby Plus: the button's label with the keys that do the same */
+    buttonTooltip (button: Command): string {
+        if (!button.hotkey) {
+            return button.label
+        }
+        return labelWithHotkey(button.label, hotkeyBindings(this.config.store.hotkeys, button.hotkey), this.hostApp.platform === Platform.macOS)
     }
 
     toggleMaximize (): void {

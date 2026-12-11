@@ -11,7 +11,7 @@ Node 22 must be first on `PATH` (the test runner uses `--experimental-strip-type
 |---|---|---|
 | `yarn run build` | Typings and webpack build of every package | exit 0 |
 | `yarn lint` | ESLint over the repo | exit 0, no findings |
-| `yarn test:unit` | ssh-config parser, known_hosts, snippet variables, switcher ranking, transfer queue, workspaces, tmux parsing, SSH errors and backoff | 520 pass, 0 fail |
+| `yarn test:unit` | ssh-config parser, known_hosts, snippet variables, switcher ranking, transfer queue, workspaces, tmux parsing, SSH errors and backoff | 530 pass, 0 fail |
 | `yarn test:ssh-term` | Upstream SSH and terminal tests plus the fork's additions | 130 pass, 0 fail |
 | `yarn audit` (root) | Dependency advisories | 1 critical, 108 high, 34 moderate, 4 low after the 2026-12-10 update (see "Dependency audit") |
 | `yarn audit` in `app/` | Dependency advisories | 0 critical, 86 high, 44 moderate after the update |
@@ -60,6 +60,7 @@ ConPTY, WSL, Pageant, the installer) can only be closed on a Windows machine.
 | R35 | Import (macOS): picker listed 12 shells from Terminal, VS Code and another app with folder, application and foreground program; own tabs absent; picking one opened a tab whose `pwd` was that folder; notice "claude is still running in Terminal…" shown | Pass |
 | R37 | macOS Finder service, packaged build (ad-hoc signed copy, separate data folder): Settings → Application → Shell integration installed both workflows into `~/Library/Services` with the quoted path of that copy; `automator -i "<folder with spaces>"` on the installed "Open Tabby Plus here" opened a tab in the running app whose `pwd` was that folder; turning the setting off removed both workflows. Side column and import plugins present in the package | Pass (run through `automator`, not clicked in the Finder menu) |
 | R38 | Import with output (macOS, dev run, stand-in `osascript` on PATH): Terminal sessions marked "with its output"; the stand-in was called with the script and `/dev/ttys003`; its text appeared dimmed above the new prompt with the separator line; an OSC title sequence in it was printed as text and did not change the title | Pass with stand-in; **real Terminal read not run** |
+| R39 | Application menu and hints (macOS, dev run): menu bar read back from Electron has Shell, Edit, View, Tabs, Tools with the bindings from the config; choosing "New tab" and "Collapse or expand the terminal list" in it opened a tab and expanded the column; tooltips read "… (⌘⇧B)" etc.; a config with the three hotkeys saved empty got `⌘⇧O`, `⌘⇧Y`, `⌘⇧M` once; `⌘⇧O` opened the import picker | Pass (menu items invoked programmatically, not by mouse or real keys) |
 | R36 | Side column and import on Windows and Linux | **Not run** |
 | R33 | Windows installer, Linux AppImage/deb | **Not built**: native modules must be compiled on the target OS |
 

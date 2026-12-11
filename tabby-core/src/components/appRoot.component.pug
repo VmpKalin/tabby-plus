@@ -53,7 +53,7 @@ title-bar(
                     *ngFor='let button of leftToolbarButtons'
                 )
                     button.btn.btn-secondary.btn-tab-bar(
-                        [ngbTooltip]='button.label',
+                        [ngbTooltip]='buttonTooltip(button)',
                         (click)='button.run && button.run()',
                         [fastHtmlBind]='button.icon'
                     )
@@ -85,7 +85,7 @@ title-bar(
                     *ngFor='let button of rightToolbarButtons'
                 )
                     button.btn.btn-secondary.btn-tab-bar(
-                        [ngbTooltip]='button.label',
+                        [ngbTooltip]='buttonTooltip(button)',
                         (click)='button.run && button.run()',
                         [fastHtmlBind]='button.icon'
                     )
