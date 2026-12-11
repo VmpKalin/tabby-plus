@@ -17,6 +17,7 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 ### Import a terminal from another application (`tabby-import`)
 
 - "Import a terminal from another application…" (button in the tab column, start page, command palette, hotkey `import-terminal`, unassigned by default) lists the shells running in other terminal applications with their folder, application and foreground program, and opens a tab with the same shell in the same folder.
+- macOS, sessions of Terminal.app: the output on its screen (scrolling buffer, last `import.scrollbackLines` lines, default 5000) is printed dimmed at the top of the imported tab, above the new prompt. Display only; `import.scrollback: false` turns it off. macOS asks once whether Tabby Plus may control Terminal.
 - The program running in the other terminal is not moved; a notice says so when there is one.
 
 ### Fork identity

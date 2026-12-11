@@ -2,21 +2,22 @@ import * as fs from 'fs'
 import * as os from 'os'
 import { execFile } from 'child_process'
 import { Injectable } from '@angular/core'
-import { NotificationsService, PartialProfile, ProfilesService, SelectorOption, SelectorService, TranslateService } from 'tabby-core'
+import { ConfigService, NotificationsService, PartialProfile, ProfilesService, SelectorOption, SelectorService, TranslateService } from 'tabby-core'
 import { LocalProfile, TerminalService } from 'tabby-local'
 
+import { isAutomationDenied, renderScrollback, supportsScrollback, TERMINAL_HISTORY_SCRIPT, ttyDevice } from '../model/scrollback'
 import { ExternalSession, findSessions, parseLsofCwd, parsePs, parseWindowsProcesses, programName, sessionDescription, sessionTitle } from '../model/sessions'
 
 export interface ExternalTerminal extends ExternalSession {
     cwd?: string
 }
 
-function run (command: string, args: string[]): Promise<string> {
+function run (command: string, args: string[], timeout = 0): Promise<string> {
     return new Promise((resolve, reject) => {
-        execFile(command, args, { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
+        execFile(command, args, { maxBuffer: 64 * 1024 * 1024, windowsHide: true, timeout }, (error, stdout, stderr) => {
             // lsof exits with 1 when it could not read some of the processes but still prints the rest
             if (error && !stdout) {
-                reject(error)
+                reject(Object.assign(error, { stderr }))
             } else {
                 resolve(stdout)
             }
@@ -37,6 +38,7 @@ export class ExternalTerminalsService {
         private selector: SelectorService,
         private notifications: NotificationsService,
         private translate: TranslateService,
+        private config: ConfigService,
     ) { }
 
     async list (): Promise<ExternalTerminal[]> {
@@ -61,7 +63,8 @@ export class ExternalTerminalsService {
         const home = os.homedir()
         const options: SelectorOption<void>[] = terminals.map(terminal => ({
             name: sessionTitle(terminal, terminal.cwd, home),
-            description: sessionDescription(terminal, this.translate.instant('running')),
+            description: sessionDescription(terminal, this.translate.instant('running'))
+                + (this.wantsScrollback(terminal) ? ' · ' + this.translate.instant('with its output') : ''),
             icon: 'fas fa-terminal',
             callback: () => {
                 this.import(terminal).catch(error => console.error('Import failed:', error))
@@ -74,9 +77,18 @@ export class ExternalTerminalsService {
         const cwd = terminal.cwd && await fs.promises.stat(terminal.cwd).then(x => x.isDirectory(), () => false)
             ? terminal.cwd
             : null
+        // Read before the tab exists, so the text can be put on screen ahead of the new shell's prompt
+        const scrollback = this.wantsScrollback(terminal) ? await this.readScrollback(terminal) : ''
         const tab = await this.terminal.openTab(await this.profileFor(terminal.shell), cwd)
         if (!tab) {
             return
+        }
+        if (scrollback) {
+            if (!tab.frontendIsReady) {
+                await tab.frontendReady$.toPromise()
+            }
+            // Screen only: nothing of this reaches the shell
+            await tab.write(scrollback)
         }
         if (!cwd) {
             this.notifications.info(this.translate.instant('The folder of that terminal could not be read; the tab was opened in the default folder'))
@@ -86,6 +98,31 @@ export class ExternalTerminalsService {
                 '{program} is still running in {app}: a running program cannot be moved to another terminal',
                 { program: terminal.foreground, app: terminal.hostApp || this.translate.instant('the other terminal') },
             ))
+        }
+    }
+
+    private wantsScrollback (terminal: ExternalTerminal): boolean {
+        return !!this.config.store.import.scrollback && !!terminal.tty && supportsScrollback(terminal.hostApp)
+    }
+
+    /** What the other terminal has in its scrolling buffer, ready to print; empty when it cannot be read */
+    private async readScrollback (terminal: ExternalTerminal): Promise<string> {
+        try {
+            // The first run makes macOS ask the user whether this application may control Terminal
+            const text = await run('osascript', ['-e', TERMINAL_HISTORY_SCRIPT, ttyDevice(terminal.tty)], 120000)
+            return renderScrollback(text, {
+                maxLines: Math.max(1, Number(this.config.store.import.scrollbackLines) || 5000),
+                footer: this.translate.instant('output imported from {app} ({tty}); the session itself continues below', { app: terminal.hostApp, tty: terminal.tty }),
+            })
+        } catch (error) {
+            const message = String((error as any)?.stderr ?? (error as any)?.message ?? error)
+            if (isAutomationDenied(message)) {
+                this.notifications.info(this.translate.instant('Output was not imported: allow this application to control Terminal in System Settings → Privacy & Security → Automation'))
+            } else {
+                console.warn('Could not read the output of the other terminal:', message)
+                this.notifications.info(this.translate.instant('The output of that terminal could not be read; only the folder was imported'))
+            }
+            return ''
         }
     }
 
