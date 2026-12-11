@@ -89,9 +89,13 @@ For local use, sign a copy ad hoc. Copy it out of any iCloud/Desktop-synced fold
 refuses with "resource fork, Finder information, or similar detritus not allowed":
 
 ```bash
-ditto --norsrc --noextattr "dist/mac-arm64/Tabby Plus.app" "/Applications/Tabby Plus.app"
-codesign --force --deep -s - "/Applications/Tabby Plus.app"
+scripts/install-macos-local.sh
 ```
+
+The script copies the app to `/Applications`, signs it and deletes the copy in `dist/`. Do not keep
+packaged `.app` bundles anywhere else: macOS lists every bundle it finds, so each copy appears as one
+more "Tabby Plus" in Launchpad and Spotlight (and a `dist/` inside an iCloud-synced folder gains
+"Tabby Plus 3.app"-style duplicates on top).
 
 The `.dmg` and `.zip` in `dist/` contain the unsigned app, so they need the same step after installing.
 
