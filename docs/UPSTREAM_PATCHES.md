@@ -111,3 +111,9 @@ Removed upstream behaviour: the toast "Could not set up port forward on {host}" 
 | `tabby-core/src/services/hotkeys.service.ts` | Public `trigger(id)` | `emitHotkeyOn` is private |
 | `tabby-core/src/components/appRoot.component.{ts,pug}`, `src/hotkeyLabel.ts` (new), `src/api/index.ts` | Toolbar tooltips with the hotkey; helper exported | Toolbar is rendered by core |
 | `tabby-electron/src/appMenu.ts`, `services/appMenu.service.ts` (new), `src/index.ts` | Menu layout and service; one constructor parameter and one call | Needs the IPC renderer of the platform plugin |
+
+## SSH keep-alive default
+
+| File | Change | Why not a plugin |
+|---|---|---|
+| `tabby-ssh/src/profiles.ts` | Default `keepaliveCountMax` 10 → 3 | Profile defaults live in the SSH plugin |

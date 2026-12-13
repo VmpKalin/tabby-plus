@@ -8,6 +8,10 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 - Updated Electron to 43.9.2, `shell-quote` to 1.12.0, `js-yaml` to 4.3.3 and the build-tool dependencies flagged by `yarn audit` (`cross-spawn`, `undici`, `ws`, `brace-expansion`, `minimatch` and others) to patched releases. Remaining advisories are listed with reasons in `docs/TEST_PLAN.md`.
 
+### SSH: faster detection of a dead link
+
+- New SSH profiles report a lost connection after 3 unanswered keep-alives (about 15 s) instead of 10 (about 50 s). Profiles with their own "Max Keep Alive Count" keep it.
+
 ### Application menu and hotkey hints
 
 - macOS menu bar: new menus Shell, Edit, View, Tabs and Tools list the application's actions (new tab, profiles, switcher, import, split, pane focus, park, snippets, workspaces, SFTP, tmux, …) with the key bindings currently set in Settings → Hotkeys. The menu follows changes of the bindings.

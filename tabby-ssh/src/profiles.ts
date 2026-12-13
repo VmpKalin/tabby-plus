@@ -21,7 +21,8 @@ export class SSHProfilesService extends QuickConnectProfileProvider<SSHProfile> 
             password: null,
             privateKeys: [],
             keepaliveInterval: 5000,
-            keepaliveCountMax: 10,
+            // Tabby Plus: 3 unanswered keep-alives (15 s) instead of 10 (50 s) before a dead link is reported
+            keepaliveCountMax: 3,
             readyTimeout: null,
             x11: false,
             skipBanner: false,
