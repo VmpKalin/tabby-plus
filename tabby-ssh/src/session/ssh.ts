@@ -24,6 +24,7 @@ import { SSHConnectionError, describeSSHError, formatSSHError, tagSSHError } fro
 import { ConnectDeadline, DEFAULT_CONNECT_TIMEOUT_MS } from './connectTimeout'
 import { canAnswerRoundWithSavedPassword, isPasswordLikePrompt } from './keyboardInteractive'
 import { sameForwardBinding } from './forwardState'
+import { listAgentIdentities } from './agentIdentities'
 
 const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 
@@ -218,6 +219,7 @@ export class SSHSession {
                 // If user configured specific private keys, try to load their corresponding
                 // .pub files and use them first for agent-identity authentication
                 if (this.profile.options.privateKeys.length) {
+                    const held = await listAgentIdentities(() => russh.SSHAgentStream.connect(spec))
                     for (let pk of this.profile.options.privateKeys) {
                         pk = pk.replace('%h', this.profile.options.host)
                         pk = pk.replace('%r', this.profile.options.user)
@@ -231,12 +233,10 @@ export class SSHSession {
                         try {
                             const pubKeyContent = await this.fileProviders.retrieveFile(pubKeyPath)
                             const publicKey = russh.parsePublicKey(pubKeyContent.toString('utf-8'))
-                            this.allAuthMethods.push({
-                                type: 'agent',
-                                ...spec,
-                                publicKey,
-                            } as AuthMethod)
-                            this.emitServiceMessage(`Loaded public key for agent auth: ${pubKeyPath}`)
+                            // A refused signature would spoil the connection for the key file that comes next
+                            const usable = held?.some(x => x.equals(publicKey.bytes())) ?? true
+                            this.allAuthMethods.push(...usable ? [{ type: 'agent', ...spec, publicKey } as AuthMethod] : [])
+                            this.emitServiceMessage(usable ? `Loaded public key for agent auth: ${pubKeyPath}` : `The agent does not hold ${pubKeyPath}`)
                         } catch (error) {
                             // Not a public key file or doesn't exist, skip
                             this.emitServiceMessage(
