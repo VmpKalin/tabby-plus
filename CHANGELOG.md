@@ -8,6 +8,17 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 - Updated Electron to 43.9.2, `shell-quote` to 1.12.0, `js-yaml` to 4.3.3 and the build-tool dependencies flagged by `yarn audit` (`cross-spawn`, `undici`, `ws`, `brace-expansion`, `minimatch` and others) to patched releases. Remaining advisories are listed with reasons in `docs/TEST_PLAN.md`.
 
+### Servers from host files (`tabby-hosts`)
+
+- New panel "Servers" (`⌘-Shift-L` / `Ctrl-Shift-L`, button in the tab column, start page, Shell menu): lists the servers of `~/.ssh/config` and of any host files you add (SSH configs, `/etc/hosts`, Ansible inventories in INI or YAML, plain address lists) with user, address, group and jump host. Click or Enter opens an SSH tab. Files can be picked or dropped on the panel and are re-read when they change.
+- Per file: default user, port, private key and jump host for servers whose entry does not set them.
+- "Check availability" tries the SSH port of the listed servers and shows the response time. It only runs on request.
+- The servers are also found by the switcher and can be chosen as jump hosts.
+
+### SSH: keys that are not in the agent
+
+- Fixed: a profile with a private key that has a `.pub` file next to it failed with "Inconsistent" when an SSH agent was running that did not hold this key. The agent is now asked first which keys it has.
+
 ### SSH: faster detection of a dead link
 
 - New SSH profiles report a lost connection after 3 unanswered keep-alives (about 15 s) instead of 10 (about 50 s). Profiles with their own "Max Keep Alive Count" keep it.

@@ -23,7 +23,7 @@ import { toElectronAccelerator } from './globalHotkey'
 import { ElectronConfigProvider } from './config'
 import { EditSFTPContextMenu } from './sftpContextMenu'
 import { ExportTerminalContextMenu } from './terminalContextMenu'
-import { OpenSSHImporter, PrivateKeyLocator, StaticFileImporter } from './sshImporters'
+import { OpenSSHImporter, PrivateKeyLocator, StaticFileImporter, sshConfigEnvironment } from './sshImporters'
 import { ElectronPTYInterface } from './pty'
 import { PathDropDecorator } from './pathDrop'
 import { AppMenuService } from './services/appMenu.service'
@@ -200,3 +200,7 @@ export default class ElectronModule {
 }
 
 export { ElectronHostWindow, ElectronHostAppService, ElectronService }
+
+// Tabby Plus: used by tabby-hosts
+export { OpenSSHImporter, sshConfigEnvironment }
+export * from './sshConfigImport'

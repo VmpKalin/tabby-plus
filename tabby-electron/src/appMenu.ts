@@ -28,7 +28,7 @@ export const APP_MENU_LAYOUT: MenuLayout[] = [
     {
         label: 'Shell',
         items: [
-            'new-tab', 'new-window', 'profile-selector', 'switcher', 'import-terminal', '-',
+            'new-tab', 'new-window', 'profile-selector', 'switcher', 'servers', 'import-terminal', '-',
             'duplicate-tab', 'rename-tab', 'restart-tab', 'reopen-tab', '-',
             'close-pane', 'close-tab',
         ],

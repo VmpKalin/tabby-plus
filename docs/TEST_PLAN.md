@@ -11,8 +11,8 @@ Node 22 must be first on `PATH` (the test runner uses `--experimental-strip-type
 |---|---|---|
 | `yarn run build` | Typings and webpack build of every package | exit 0 |
 | `yarn lint` | ESLint over the repo | exit 0, no findings |
-| `yarn test:unit` | ssh-config parser, known_hosts, snippet variables, switcher ranking, transfer queue, workspaces, tmux parsing, SSH errors and backoff | 530 pass, 0 fail |
-| `yarn test:ssh-term` | Upstream SSH and terminal tests plus the fork's additions | 130 pass, 0 fail |
+| `yarn test:unit` | ssh-config parser, known_hosts, snippet variables, switcher ranking, transfer queue, workspaces, tmux parsing, SSH errors and backoff | 549 pass, 0 fail |
+| `yarn test:ssh-term` | Upstream SSH and terminal tests plus the fork's additions | 133 pass, 0 fail |
 | `yarn audit` (root) | Dependency advisories | 1 critical, 108 high, 34 moderate, 4 low after the 2026-12-10 update (see "Dependency audit") |
 | `yarn audit` in `app/` | Dependency advisories | 0 critical, 86 high, 44 moderate after the update |
 
@@ -62,6 +62,8 @@ ConPTY, WSL, Pageant, the installer) can only be closed on a Windows machine.
 | R38 | Import with output (macOS, dev run, stand-in `osascript` on PATH): Terminal sessions marked "with its output"; the stand-in was called with the script and `/dev/ttys003`; its text appeared dimmed above the new prompt with the separator line; an OSC title sequence in it was printed as text and did not change the title | Pass with stand-in; **real Terminal read not run** |
 | R39 | Application menu and hints (macOS, dev run): menu bar read back from Electron has Shell, Edit, View, Tabs, Tools with the bindings from the config; choosing "New tab" and "Collapse or expand the terminal list" in it opened a tab and expanded the column; tooltips read "… (⌘⇧B)" etc.; a config with the three hotkeys saved empty got `⌘⇧O`, `⌘⇧Y`, `⌘⇧M` once; `⌘⇧O` opened the import picker | Pass (menu items invoked programmatically, not by mouse or real keys) |
 | R40 | Dead link (macOS, dev run, lab host `lab-key` frozen with `docker pause` while connected): tab printed "connection lost" and "press R to reconnect" about 20 s later (polled every 2 s) | Pass |
+| R41 | Servers panel (macOS, dev run): `⌘⇧L` opened it; `~/.ssh/config`, an Ansible INI inventory, an SSH config, a plain list and a missing file were listed as expected; filter and Enter; `lab-key` by key, `target` through a ProxyJump from the inventory; availability check on lab hosts (open, closed, behind a jump host); edits and a file that appeared showed up within 3 s; per-file key saved through the form; same file refused twice; server found in the switcher; no inventory password in config or user data | Pass; **file picker, drag and drop, the remove dialog, Windows and Linux not run** |
+| R42 | Private key with `.pub` while the agent holds another key (macOS, lab host `lab-key`): failed with "Inconsistent" before the fix, connects after it | Pass |
 | R36 | Side column and import on Windows and Linux | **Not run** |
 | R33 | Windows installer, Linux AppImage/deb | **Not built**: native modules must be compiled on the target OS |
 

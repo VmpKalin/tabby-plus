@@ -33,7 +33,7 @@ function localUserName (): string|undefined {
     }
 }
 
-const sshConfigEnvironment: SSHConfigEnvironment = {
+export const sshConfigEnvironment: SSHConfigEnvironment = {
     // os.homedir(), not $HOME: Windows does not set HOME
     homeDir: os.homedir(),
     platform: process.platform,

@@ -19,6 +19,13 @@ Collected from the work on each area. See [`TEST_PLAN.md`](TEST_PLAN.md) for wha
 - Key bindings of several strokes and bindings without a modifier are listed without a shortcut; a combination used by two actions is shown on the first only.
 - Whether a key press that is also a menu shortcut could run its action twice was not observable in automated tests; a 400 ms guard is in place. Report it if an action fires twice.
 
+### Servers from host files (`tabby-hosts`)
+
+- Ansible: `group_vars`/`host_vars` folders, dynamic inventories, templates and `ProxyCommand` in the SSH arguments are not evaluated; such servers are listed under "Skipped or not understood" or need the per-file defaults.
+- A server in several inventory groups is listed once, under its most specific group; the filter finds it by all of them.
+- If the agent holds the key but refuses to sign (a declined confirmation), the connection attempt still fails without trying the key file.
+- Panel texts are English only.
+
 ### Terminal list in a side column, import (`tabby-sidebar`, `tabby-import`)
 
 - macOS "Open Tabby Plus here" is only offered in a packaged build, not in `yarn start`. It was verified by running the installed workflow with `automator`, not by clicking it in Finder. After turning it on, macOS may need the service enabled under System Settings → Keyboard → Keyboard Shortcuts → Services. The workflow names the application's path; after moving the application, start it once and the path is refreshed.

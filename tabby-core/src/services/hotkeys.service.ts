@@ -361,6 +361,10 @@ export class HotkeysService {
         if (!this.isEnabled()) {
             return
         }
+        // `hotkey$` is silent while a text field has the focus; a menu click is meant regardless
+        if (document.activeElement instanceof HTMLInputElement) {
+            document.activeElement.blur()
+        }
         this._hotkey.next(hotkey)
         this._hotkeyOff.next(hotkey)
     }

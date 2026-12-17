@@ -40,6 +40,7 @@ export const builtinPlugins = [
     'tabby-sftp-plus',
     'tabby-sidebar',
     'tabby-import',
+    'tabby-hosts',
 ]
 
 export const packagesWithDocs = [

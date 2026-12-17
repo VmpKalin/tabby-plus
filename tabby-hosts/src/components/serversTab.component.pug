@@ -1,0 +1,99 @@
+.toolbar
+    input.form-control.filter(
+        type='text',
+        #filterInput,
+        [(ngModel)]='filter',
+        (ngModelChange)='rebuild()',
+        (keydown)='onKey($event)',
+        [placeholder]='"Name, address, user or group"|translate'
+    )
+    button.btn.btn-secondary(
+        (click)='checkReachability()',
+        [disabled]='checking',
+        [title]='"Try to connect to the SSH port of every server in the list"|translate'
+    )
+        i.fas.fa-fw.fa-signal.me-2
+        span(*ngIf='!checking', translate) Check availability
+        span(*ngIf='checking', translate) Checking…
+    button.btn.btn-primary((click)='addFile()')
+        i.fas.fa-fw.fa-plus.me-2
+        span(translate) Add a host file
+
+.content
+    .suggestions(*ngIf='suggestions.length && !filter')
+        span.text-muted(translate) Found on this computer:
+        button.btn.btn-sm.btn-link(*ngFor='let path of suggestions', (click)='addPaths([path])')
+            i.fas.fa-plus.me-1
+            | {{path}}
+
+    .section(*ngFor='let view of views; trackBy: trackSection', [hidden]='filter && !view.matches')
+        .section-header
+            button.btn.btn-link.section-title((click)='toggleSection(view)')
+                i.fas.fa-fw([class.fa-chevron-right]='isCollapsed(view)', [class.fa-chevron-down]='!isCollapsed(view)')
+                span.ms-1 {{view.section.label}}
+                span.badge.ms-2 {{filter ? view.matches + ' / ' + view.total : view.total}}
+            .path.text-muted([title]='view.section.path') {{view.section.path}}
+            button.btn.btn-sm.btn-link(
+                *ngIf='view.section.source',
+                (click)='toggleSettings(view.section)',
+                [title]='"User, port, key and jump host for this file"|translate'
+            )
+                i.fas.fa-fw.fa-sliders
+            button.btn.btn-sm.btn-link((click)='openFile(view.section)', [title]='"Show the file in its folder"|translate')
+                i.fas.fa-fw.fa-folder-open
+            button.btn.btn-sm.btn-link(
+                *ngIf='view.section.source',
+                (click)='removeFile(view.section)',
+                [title]='"Remove from the list"|translate'
+            )
+                i.fas.fa-fw.fa-xmark
+
+        form.settings(*ngIf='editing && editing.id === view.section.id', (ngSubmit)='saveSettings()')
+            .text-muted.mb-2(translate) Used for the servers whose entry in the file does not say otherwise.
+            .fields
+                label
+                    span(translate) User
+                    input.form-control(type='text', name='user', [(ngModel)]='editing.user', placeholder='root')
+                label.port
+                    span(translate) Port
+                    input.form-control(type='number', name='port', min='1', max='65535', [(ngModel)]='editing.port', placeholder='22')
+                label
+                    span(translate) Private key file
+                    input.form-control(type='text', name='privateKey', [(ngModel)]='editing.privateKey', placeholder='~/.ssh/id_ed25519')
+                label
+                    span(translate) Jump host
+                    select.form-control(name='jumpHost', [(ngModel)]='editing.jumpHost')
+                        option([ngValue]='null', translate) None
+                        option(*ngFor='let choice of jumpChoices', [ngValue]='choice.id') {{choice.label}}
+                button.btn.btn-primary(type='submit', translate) Save
+
+        ng-container(*ngIf='!isCollapsed(view)')
+            .note.text-danger(*ngIf='view.section.error') {{errorText(view.section)}}
+            .note.text-muted(*ngIf='!view.section.error && !view.total', translate) No servers in this file
+            ng-container(*ngFor='let item of view.rows; trackBy: trackRow')
+                .group(*ngIf='item.heading') {{item.heading}}
+                .server(
+                    (click)='connect(item.row)',
+                    [class.selected]='item.row.profile.id === selected',
+                    [class.with-state]='reachability.size',
+                    [title]='item.tooltip'
+                )
+                    .dot([attr.data-state]='reachabilityClass(item.row.profile.id)')
+                    .name {{item.name}}
+                    .address {{item.address}}
+                    .jump.text-muted
+                        ng-container(*ngIf='item.jump')
+                            i.fas.fa-fw.fa-arrow-turn-up.me-1
+                            | {{item.jump}}
+                    .state.text-muted(*ngIf='reachability.size') {{reachabilityText(item.row.profile.id)}}
+            button.btn.btn-link(*ngIf='view.rows.length < view.matches', (click)='showAll(view)')
+                span(translate) Show all
+                |  ({{view.matches}})
+            details.note.text-muted(*ngIf='view.section.warnings.length')
+                summary
+                    span(translate) Skipped or not understood
+                    |  ({{view.section.warnings.length}})
+                div(*ngFor='let warning of view.section.warnings | slice:0:50') {{warning}}
+
+    .hint.text-muted(*ngIf='loaded && !filter')
+        span(translate) SSH configs, /etc/hosts, Ansible inventories (INI and YAML) and plain lists of addresses. You can also drop a file here.

@@ -117,3 +117,12 @@ Removed upstream behaviour: the toast "Could not set up port forward on {host}" 
 | File | Change | Why not a plugin |
 |---|---|---|
 | `tabby-ssh/src/profiles.ts` | Default `keepaliveCountMax` 10 → 3 | Profile defaults live in the SSH plugin |
+
+## Servers from host files (`tabby-hosts`)
+
+| File | Change | Why not a plugin |
+|---|---|---|
+| `tabby-electron/src/index.ts`, `src/sshImporters.ts` | Export `OpenSSHImporter`, `sshConfigEnvironment` and the SSH config converter | The converter belongs to the platform plugin; a copy would drift |
+| `tabby-ssh/src/session/ssh.ts`, `session/agentIdentities.ts` (new) | `init()` offers a configured key to the agent only if the agent holds it | Session internals |
+| `tabby-core/src/services/hotkeys.service.ts` | `trigger()` takes the focus out of a text field first | `hotkey$` is silent while an input has the focus |
+| `scripts/vars.mjs`, root `package.json` | `tabby-hosts` in the plugin list and test glob | Build list |
