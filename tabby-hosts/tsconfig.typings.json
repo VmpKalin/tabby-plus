@@ -7,6 +7,7 @@
     "declaration": true,
     "declarationDir": "./typings",
     "paths": {
+      "tabby-electron": ["../../tabby-electron/typings/tabby-electron/src"],
       "tabby-*": ["../../tabby-*"],
       "*": ["../../app/node_modules/*"]
     }
