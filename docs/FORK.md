@@ -79,7 +79,8 @@ node scripts/build-macos.mjs       # on macOS    -> dmg/zip (unsigned unless sig
 ```
 
 Native modules (`node-pty`, `russh`, `keytar`, …) are compiled for the host platform, so each installer has
-to be built on its own OS (or in CI: `.github/workflows/build.yml` has a matrix for all three).
+to be built on its own OS (or in CI: the `Packages` workflow, `.github/workflows/packages.yml`, builds unsigned packages for all three
+when started by hand; it needs a `v*` tag in the repository because the version comes from `git describe --tags`).
 Set `ARCH=arm64` for ARM builds. Builds are unsigned unless the signing variables used by the scripts are set.
 
 ### Unsigned macOS builds on Apple Silicon
@@ -128,3 +129,12 @@ yarn && yarn run build && yarn lint && yarn test:unit && yarn test:ssh-term
 
 After a merge, re-check every entry in `UPSTREAM_PATCHES.md` (each lists the file and the reason) and
 re-run the manual checklist in `TEST_PLAN.md` for the areas upstream touched.
+
+## GitHub files that differ from upstream
+
+Upstream's `.github/workflows/build.yml`, `release.yml`, `docs.yml`, `FUNDING.yml`, `stale.yml` and
+`dependabot.yml` are deleted here: they sign, publish and deploy with upstream's accounts, and the donation
+links are upstream's. The fork has `ci.yml` (tests and lint on pushes to `main` and on pull requests) and
+`packages.yml` (unsigned packages, by hand). When a merge from upstream reports these files as
+"deleted by us", keep them deleted (`git rm <file>`), and carry over to `ci.yml`/`packages.yml` whatever
+build step changed.

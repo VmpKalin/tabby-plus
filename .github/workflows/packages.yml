@@ -1,0 +1,132 @@
+# Unsigned packages for all three systems. Started by hand (Actions -> Packages -> Run workflow).
+# The version comes from `git describe --tags`, so the repository needs at least one `v*` tag.
+name: Packages
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows (x64)
+    runs-on: windows-2022
+    env:
+      ARCH: x64
+      RUST_TARGET_TRIPLE: x86_64-pc-windows-msvc
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install deps
+      run: |
+        npm i -g yarn node-gyp
+        yarn --network-timeout 1000000
+
+    - name: Build
+      run: |
+        yarn run build
+        node scripts/prepackage-plugins.mjs
+
+    - name: Build packages without signing
+      run: node scripts/build-windows.mjs
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Windows installer (x64)
+        path: dist/*-setup-*.exe
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Windows portable build (x64)
+        path: dist/*-portable-*.zip
+
+  linux:
+    name: Linux (x64)
+    runs-on: ubuntu-24.04
+    env:
+      ARCH: x64
+      RUST_TARGET_TRIPLE: x86_64-unknown-linux-gnu
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install FPM
+      run: sudo gem install fpm
+
+    - name: Install deps
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libfontconfig1-dev libsecret-1-dev libarchive-tools
+        npm i -g yarn node-gyp
+        yarn --network-timeout 1000000
+
+    - name: Build
+      run: |
+        yarn run build
+        node scripts/prepackage-plugins.mjs
+
+    - name: Build packages
+      run: node scripts/build-linux.mjs
+      env:
+        USE_HARD_LINKS: false
+        USE_SYSTEM_FPM: true
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Linux packages (x64)
+        path: |
+          dist/*.AppImage
+          dist/*.deb
+          dist/*.rpm
+          dist/*.pacman
+          dist/*.tar.gz
+
+  macos:
+    name: macOS (arm64)
+    runs-on: macos-15
+    env:
+      ARCH: arm64
+      RUST_TARGET_TRIPLE: aarch64-apple-darwin
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install deps
+      run: yarn --network-timeout 1000000
+
+    - name: Build
+      run: |
+        yarn run build
+        node scripts/prepackage-plugins.mjs
+
+    - run: sed -i '' 's/updateInfo = await/\/\/updateInfo = await/g' node_modules/app-builder-lib/out/targets/ArchiveTarget.js
+
+    # Work around electron-builder beta bug
+    - run: ln -s ../../node_modules/electron app/node_modules
+
+    - name: Build packages without signing
+      run: node scripts/build-macos.mjs
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: macOS packages (arm64, unsigned)
+        path: |
+          dist/*.dmg
+          dist/*.zip
