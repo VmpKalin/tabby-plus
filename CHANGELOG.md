@@ -14,6 +14,7 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 - Per file: default user, port, private key and jump host for servers whose entry does not set them.
 - "Check availability" tries the SSH port of the listed servers and shows the response time. It only runs on request.
 - The servers are also found by the switcher and can be chosen as jump hosts.
+- A tab opened from the panel is titled with the server's name, without the "(.ssh/config)" suffix.
 
 ### SSH: keys that are not in the agent
 

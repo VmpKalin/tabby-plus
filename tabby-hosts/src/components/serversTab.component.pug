@@ -32,7 +32,9 @@
                 i.fas.fa-fw([class.fa-chevron-right]='isCollapsed(view)', [class.fa-chevron-down]='!isCollapsed(view)')
                 span.ms-1 {{view.section.label}}
                 span.badge.ms-2 {{filter ? view.matches + ' / ' + view.total : view.total}}
-            .path.text-muted([title]='view.section.path') {{view.section.path}}
+            // The title of ~/.ssh/config already is its path
+            .path.text-muted(*ngIf='view.section.source', [title]='view.section.path') {{view.section.path}}
+            .path(*ngIf='!view.section.source')
             button.btn.btn-sm.btn-link(
                 *ngIf='view.section.source',
                 (click)='toggleSettings(view.section)',

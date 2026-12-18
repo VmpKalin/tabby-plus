@@ -14,6 +14,11 @@ const EDITING_KEYS = /^([acvxyz]|Arrow.*|Home|End|Backspace|Delete|Control|Meta|
 
 type Reachability = 'checking'|'down'|'indirect'|number
 
+/** Without the suffix the ~/.ssh/config importer adds: the panel already says where a server is from */
+function plainName (name: string): string {
+    return name.replace(/ \(\.ssh\/config\)$/, '')
+}
+
 interface RowView {
     row: HostRow
     name: string
@@ -186,7 +191,7 @@ export class ServersTabComponent extends BaseTabComponent {
 
     async connect (row: HostRow): Promise<void> {
         // Same shape as the profile list hands out, so recent profiles and tab recovery treat it alike
-        await this.profiles.launchProfile({ ...row.profile, isBuiltin: true } as PartialProfile<Profile>)
+        await this.profiles.launchProfile({ ...row.profile, name: plainName(row.profile.name), isBuiltin: true } as PartialProfile<Profile>)
     }
 
     async addFile (): Promise<void> {
@@ -356,7 +361,7 @@ export class ServersTabComponent extends BaseTabComponent {
         const { options } = this.profiles.getConfigProxyForProfile<any>(row.profile as any)
         const host = String(options.host)
         const jump = options.jumpHost ? this.jumpName(options.jumpHost) : ''
-        const name = row.profile.name.replace(/ \(\.ssh\/config\)$/, '')
+        const name = plainName(row.profile.name)
         const address = `${options.user ? options.user + '@' : ''}${host.includes(':') ? `[${host}]` : host}${options.port === 22 ? '' : `:${options.port}`}`
         const via = jump ? this.translate.instant('through {host}', { host: jump }) : ''
         return {
