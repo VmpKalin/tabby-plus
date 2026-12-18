@@ -1,0 +1,24 @@
+version: 8
+enableWelcomeTab: false
+recoverTabs: false
+language: en-US
+terminal:
+  fontSize: 14
+  colorScheme:
+    name: TokyoNight
+    foreground: '#c0caf5'
+    background: '#1a1b26'
+    cursor: '#c0caf5'
+    colors: ['#15161e', '#f7768e', '#9ece6a', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff', '#a9b1d6', '#414868', '#f7768e', '#9ece6a', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff', '#c0caf5']
+hostFiles:
+  sources:
+    - { id: staging, path: ~/infra/staging.ini }
+snippets:
+  items:
+    - { id: s1, name: Follow service logs, command: 'docker compose logs -f --tail={{lines:100}} {{service|api|nginx|redis|queue}}', group: Docker, tags: [logs], description: Live output of one service }
+    - { id: s2, name: Restart a service, command: 'docker compose restart {{service|api|nginx|redis|queue}}', group: Docker, tags: [deploy] }
+    - { id: s3, name: Disk usage by folder, command: 'du -h -d 1 {{path:/var}} | sort -h', group: System, tags: [disk] }
+    - { id: s4, name: Who is listening on a port, command: 'ss -ltnp | grep {{port:8080}}', group: System, tags: [network] }
+    - { id: s5, name: Longest running queries, command: 'psql -c "select pid, now() - query_start as age, query from pg_stat_activity order by 2 desc limit 10"', group: Postgres, tags: [db] }
+    - { id: s6, name: Dump one database, command: 'pg_dump -Fc {{database}} > {{database}}.dump', group: Postgres, tags: [db, backup] }
+  groups: [Docker, System, Postgres]

@@ -1,0 +1,20 @@
+{
+  "name": "tabby-plus-promo",
+  "private": true,
+  "description": "Screenshots and the short video for the README. Not part of the application.",
+  "scripts": {
+    "studio": "remotion studio",
+    "video": "remotion render Promo out/tabby-plus.mp4 --crf=20 && cp out/tabby-plus.mp4 ../docs/media/",
+    "stills": "node stills.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "typescript": "5.9.3"
+  }
+}

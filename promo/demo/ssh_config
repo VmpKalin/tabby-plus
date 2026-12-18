@@ -1,0 +1,19 @@
+Host bastion
+    HostName 203.0.113.10
+    ProxyCommand nc 127.0.0.1 2301
+
+Host web-1
+    HostName 10.20.0.11
+Host web-2
+    HostName 10.20.0.12
+Host db-1
+    HostName 10.20.0.21
+Host worker-1
+    HostName 10.20.0.31
+
+Host web-* db-* worker-*
+    ProxyJump bastion
+
+Host *
+    User deploy
+    IdentityFile ~/.ssh/id_ed25519
