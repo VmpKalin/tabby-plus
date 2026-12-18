@@ -20,6 +20,9 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4
+      with:
+        # the install step reads the version from `git describe --tags`
+        fetch-depth: 0
 
     - name: Install Node
       uses: actions/setup-node@v4
