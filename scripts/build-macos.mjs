@@ -33,8 +33,14 @@ builder({
             teamId: process.env.APPLE_TEAM_ID,
         },
         forceCodeSigning: !!process.env.CSC_LINK,
-        afterPack: adhocSign ? context => {
+        afterPack: adhocSign ? async context => {
             const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+            // electron-builder flips the fuses after this hook, which changes the executable and would
+            // break the signature. Flip them here first: the second pass then writes the same bytes.
+            const fuses = context.packager.config.electronFuses
+            if (fuses) {
+                await context.packager.addElectronFuses(context, await context.packager.generateFuseConfig(fuses))
+            }
             execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' })
             execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' })
         } : undefined,
