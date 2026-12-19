@@ -192,12 +192,21 @@ jobs:
     # Work around electron-builder beta bug
     - run: ln -s ../../node_modules/electron app/node_modules
 
-    - name: Build packages without signing
+    # No Apple certificate: the app gets an ad hoc signature, without which Apple silicon will not start it.
+    - name: Build packages with an ad hoc signature
       run: node scripts/build-macos.mjs
+      env:
+        ADHOC_SIGN: 1
+
+    - name: Check the signature inside the zip
+      run: |
+        mkdir check && ditto -x -k dist/*.zip check
+        codesign --verify --deep --strict --verbose=2 check/*.app
+        codesign -dv check/*.app 2>&1 | grep -E 'Signature|Identifier'
 
     - uses: actions/upload-artifact@v4
       with:
-        name: macOS packages (arm64, unsigned)
+        name: macOS packages (arm64, ad hoc signed)
         path: |
           dist/*.dmg
           dist/*.zip

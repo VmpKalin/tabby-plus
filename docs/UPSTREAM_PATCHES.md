@@ -126,3 +126,4 @@ Removed upstream behaviour: the toast "Could not set up port forward on {host}" 
 | `tabby-ssh/src/session/ssh.ts`, `session/agentIdentities.ts` (new) | `init()` offers a configured key to the agent only if the agent holds it | Session internals |
 | `tabby-core/src/services/hotkeys.service.ts` | `trigger()` takes the focus out of a text field first | `hotkey$` is silent while an input has the focus |
 | `scripts/vars.mjs`, root `package.json` | `tabby-hosts` in the plugin list and test glob | Build list |
+| `scripts/build-macos.mjs` | With `ADHOC_SIGN=1` and no certificate, an `afterPack` step signs the app ad hoc before the dmg/zip are made | Build script; unsigned apps do not start on Apple silicon |

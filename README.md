@@ -82,12 +82,33 @@ from Tabby, and each plugin has its own README (`tabby-hosts`, `tabby-switcher`,
 This started as a personal tool and is shared as it is.
 
 - **macOS (Apple silicon)**: built, installed and used daily.
-- **Windows and Linux**: the code is kept working for them, but no installer has been built or tried from this fork yet.
-- There are no downloads. You build it yourself, and the build is not signed.
+- **Windows and Linux**: packages are built on GitHub (x64), but nobody has installed and tried them yet.
+- There is no release yet. Packages come from the `Packages` workflow (see below) or from your own build.
+- Nothing is signed with a paid certificate, so macOS and Windows warn on first start.
 - Automatic updates and crash reporting are switched off.
 - Known problems are listed in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). One to know before you rely on it:
   the encrypted vault is Tabby's, and its key derivation is weaker than it should be. The details and the
   proposed fix are in [docs/FEATURE_AUDIT.md](docs/FEATURE_AUDIT.md).
+
+## Packages and the first start
+
+The [`Packages` workflow](.github/workflows/packages.yml) builds a Windows installer and portable zip, Linux
+packages (deb, rpm, pacman, AppImage, tar.gz) and a macOS dmg and zip for Apple silicon. It is started by hand;
+the results are attached to the workflow run under *Artifacts* (GitHub asks you to sign in to download them).
+
+There is no Apple Developer ID or Windows certificate behind these packages, so both systems stop the first start:
+
+- **macOS.** The application carries an ad hoc signature: enough for Apple silicon to run it, not enough for
+  Gatekeeper to trust a download. Open it once, close the warning, then go to System Settings → Privacy &
+  Security and press *Open Anyway*. Or take the download mark off yourself:
+
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/Tabby Plus.app"
+  ```
+
+- **Windows.** SmartScreen shows "Windows protected your PC": press *More info*, then *Run anyway*.
+
+Only do this for a package you got from this repository's own workflow runs or built yourself.
 
 ## Build and run
 
