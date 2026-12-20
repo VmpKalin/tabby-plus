@@ -29,7 +29,7 @@ export class WebHostWindow extends HostWindowService {
     }
 
     setTitle (title?: string): void {
-        document.title = title ?? 'Tabby'
+        document.title = title ?? 'Tabby Plus'
     }
 
     toggleFullscreen (): void {

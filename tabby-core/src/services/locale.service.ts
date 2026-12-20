@@ -1,6 +1,7 @@
 import { Injectable, Pipe, PipeTransform } from '@angular/core'
 import { formatDate, registerLocaleData } from '@angular/common'
 import { TranslateService, MissingTranslationHandler } from '@ngx-translate/core'
+import { brandText } from '../forkBranding'
 import { TranslateMessageFormatCompiler } from 'ngx-translate-messageformat-compiler'
 
 import localeENUS from '@angular/common/locales/en'
@@ -57,7 +58,7 @@ function flattenMessageFormatTranslation (po: any) {
     const translation = {}
     po = po.translations['']
     for (const k of Object.keys(po)) {
-        translation[k] = po[k].msgstr[0] || k
+        translation[k] = brandText(k, po[k].msgstr[0] || k)
     }
     return translation
 }
@@ -67,7 +68,7 @@ export class CustomMissingTranslationHandler extends MissingTranslationHandler {
 
     // eslint-disable-next-line @typescript-eslint/ban-types
     handle (params: { key: string, translateService: TranslateService, interpolateParams?: Object }): any {
-        const v = this.compiler.compile(params.key, params.translateService.currentLang)
+        const v = this.compiler.compile(brandText(params.key, params.key), params.translateService.currentLang)
         if (typeof v === 'string') {
             return v
         }
@@ -217,7 +218,7 @@ export class LocaleService {
                 this._defaultTranslation = flattenMessageFormatTranslation(po)
             }
             this.translations[this.defaultLang][key] ??= this.compiler.compile(
-                this._defaultTranslation[key] || key,
+                this._defaultTranslation[key] || brandText(key, key),
                 this.defaultLang,
             )
             return oldGetParsedResult(translations, key, interpolateParams ?? {})

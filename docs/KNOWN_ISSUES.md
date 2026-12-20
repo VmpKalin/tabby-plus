@@ -4,12 +4,14 @@ Collected from the work on each area. See [`TEST_PLAN.md`](TEST_PLAN.md) for wha
 
 ## General
 
-- Nothing has been run on Windows or Linux yet; no Windows installer or Linux package has been built.
+- Nothing has been run on Windows or Linux yet; packages are built on GitHub but nobody has installed them.
 - The vault uses PBKDF2-SHA512 (100k rounds, 8-byte salt) and AES-256-CBC without a MAC. Not changed; the proposal is in `FEATURE_AUDIT.md` under "Security".
 - `yarn audit` still reports advisories that need major upgrades (Angular 15, `tar` 7 inside `@npmcli/arborist`, `electron-updater` 5, `pug-html-loader`); see "Dependency audit" in `TEST_PLAN.md`. `electron-updater` must be upgraded before auto-update is enabled.
 - Unsigned macOS builds need an ad-hoc signature on Apple Silicon (`FORK.md`).
 - `patch-package` reports that upstream's `ansi-color` patch no longer applies (0.2.2 installed, patch is for 0.2.1); the install still succeeds.
 - New UI strings are English only.
+- The application icon and the logo on the About and start pages are still Tabby's.
+- The translations that name the application keep their wording around the name: in some languages the grammar around "Tabby Plus" may read a little off (the name was one word before).
 
 ## By area
 

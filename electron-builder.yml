@@ -1,6 +1,8 @@
 ---
 appId: org.tabbyplus
 productName: Tabby Plus
+# Fork: shown in the macOS About window; upstream's notice is kept as the MIT licence requires
+copyright: Copyright © 2017-2026 Tabby Developers, Tabby Plus contributors
 compression: normal
 # Fork: package/deb/rpm name must differ from upstream's `tabby` so both can be installed side by side
 extraMetadata:

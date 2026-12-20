@@ -1,11 +1,11 @@
 {
   "name": "tabby",
-  "description": "A terminal for a modern age",
+  "description": "Terminal and SSH session manager based on Tabby",
   "private": true,
-  "repository": "https://github.com/Eugeny/tabby",
+  "repository": "https://github.com/VmpKalin/tabby-plus",
   "author": {
-    "name": "Tabby Developers",
-    "email": "e@ajenti.org"
+    "name": "Tabby Plus contributors",
+    "email": "25912915+VmpKalin@users.noreply.github.com"
   },
   "main": "dist/main.js",
   "version": "1.0.0-alpha.1",

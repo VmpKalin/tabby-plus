@@ -273,7 +273,7 @@ export class Application {
             this.tray.setContextMenu(contextMenu)
         }
 
-        this.tray.setToolTip(`Tabby ${app.getVersion()}`)
+        this.tray.setToolTip(`${PRODUCT_NAME} ${app.getVersion()}`)
     }
 
     disableTray (): void {
@@ -430,9 +430,22 @@ export class Application {
                 role: 'help',
                 submenu: [
                     {
-                        label: 'Website',
+                        label: `${PRODUCT_NAME} on GitHub`,
                         click () {
-                            shell.openExternal('https://eugeny.github.io/tabby')
+                            shell.openExternal('https://github.com/VmpKalin/tabby-plus')
+                        },
+                    },
+                    {
+                        label: 'Report a Problem',
+                        click () {
+                            shell.openExternal('https://github.com/VmpKalin/tabby-plus/issues')
+                        },
+                    },
+                    { type: 'separator' },
+                    {
+                        label: 'Based on Tabby',
+                        click () {
+                            shell.openExternal('https://github.com/Eugeny/tabby')
                         },
                     },
                 ],

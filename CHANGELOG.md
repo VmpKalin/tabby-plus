@@ -19,6 +19,8 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 ### About page
 
+- The application calls itself Tabby Plus everywhere, in every language: window title, tray, dialogs, welcome and start pages. The Help menu links to this repository, its issues and the original Tabby.
+- On Windows, switching on shell integration no longer removes the "Open Tabby here" entries of an installed Tabby.
 - Settings → Application names Tabby Plus and links to this repository, its issue form and this changelog instead of Tabby's; "Based on Tabby" links to the original. The update button and the analytics and automatic-update switches, which did nothing in this build, are gone.
 
 ### Environments and a question before a dangerous command (`tabby-environments`)
