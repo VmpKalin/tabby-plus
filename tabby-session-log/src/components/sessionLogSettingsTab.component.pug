@@ -1,0 +1,175 @@
+h3.mb-3(translate) Session log
+
+.alert.alert-warning
+    .me-auto
+        div
+            strong(translate) A session log holds everything the terminal prints.
+        div(translate) The recording is taken from the output only, so a password typed at a prompt that does not echo stays out. Anything that is shown does end up in the file: the contents of a file you print, command output, tokens in a URL, the commands you type (the shell echoes them), a password typed at a prompt that echoes it.
+        div(translate) Connections that echo typed input locally (serial, telnet and raw socket profiles with local echo or a readline input mode) put everything you type into the output. Recording such a tab asks first, and it is never recorded automatically.
+        div(translate) Nothing is recorded until you start it for a tab, or add a rule below. A recorded pane shows a red REC mark.
+
+.form-line
+    .header
+        .title(translate) Log folder
+        .description {{directory || ('Not available: set an absolute path'|translate)}}
+        .description.text-danger(*ngIf='directoryInvalid', translate) The path must be absolute. Nothing can be recorded until this is fixed.
+    .d-flex.flex-shrink-0
+        button.btn.btn-secondary.me-2((click)='pickDirectory()', translate) Choose…
+        button.btn.btn-secondary.me-2(*ngIf='settings.directory', (click)='resetDirectory()', translate) Default
+        button.btn.btn-secondary((click)='sessionLog.revealDirectory()', [disabled]='!directory', translate) Open
+
+.form-line
+    .header
+        .title(translate) Default format
+        .description(translate) Plain text is readable anywhere. asciicast keeps colors and timing and replays with asciinema; it is recorded raw, without redaction and including full-screen programs.
+    select.form-control(
+        [(ngModel)]='settings.format',
+        (ngModelChange)='save()',
+    )
+        option(value='text', translate) Plain text (.log)
+        option(value='cast', translate) asciicast v2 (.cast)
+
+.form-line
+    .header
+        .title(translate) File name
+        .description
+            span(translate) Pieces:
+            |
+            |
+            code {{ '{' }}profile}
+            |
+            |
+            code {{ '{' }}host}
+            |
+            |
+            code {{ '{' }}title}
+            |
+            |
+            code {{ '{' }}date}
+            |
+            |
+            code {{ '{' }}time}
+            | . {{'Example:'|translate}} {{fileNameExample}}
+    input.form-control(
+        type='text',
+        maxlength='200',
+        [placeholder]='defaultTemplate',
+        [(ngModel)]='settings.fileNameTemplate',
+        (ngModelChange)='save()',
+    )
+
+h4.mt-4.mb-3(translate) Plain text logs
+
+.form-line
+    .header
+        .title(translate) Redact secrets (best effort)
+        .description(translate) Replaces a few well-known shapes with [redacted]: text after a password or code prompt, Authorization and Bearer tokens, AWS keys, GitHub and Slack tokens, private key blocks, password= and token= assignments, passwords in URLs and after curl -u. It misses the rest, for example mysql -psecret, pwd=… or a token with no recognisable prefix; treat the log as sensitive either way. Does not apply to asciicast.
+    toggle(
+        [(ngModel)]='settings.redact',
+        (ngModelChange)='save()',
+    )
+
+.form-line(*ngIf='settings.redact')
+    .header
+        .title(translate) Also redact the line after a password prompt
+        .description(translate) For prompts that echo the secret on the next line. Usually that line is ordinary output, which is then lost.
+    toggle(
+        [(ngModel)]='settings.redactLineAfterPrompt',
+        (ngModelChange)='save()',
+    )
+
+.form-line
+    .header
+        .title(translate) Pause while a full-screen program runs
+        .description(translate) Editors, pagers and monitors redraw the screen and would fill a text log with fragments.
+    toggle(
+        [(ngModel)]='settings.pauseInAlternateScreen',
+        (ngModelChange)='save()',
+    )
+
+.form-line
+    .header
+        .title(translate) Timestamp every line
+    toggle(
+        [(ngModel)]='settings.timestamps',
+        (ngModelChange)='save()',
+    )
+
+h4.mt-4.mb-3(translate) Size and retention
+
+.form-line
+    .header
+        .title(translate) Maximum file size, MB
+        .description(translate) A recording continues in a new file (.part2, .part3, …) when this is reached. 0: no limit.
+    input.form-control(
+        type='number',
+        min='0',
+        [(ngModel)]='settings.maxFileSizeMB',
+        (change)='saveNumber("maxFileSizeMB")',
+    )
+
+.form-line
+    .header
+        .title(translate) Delete logs older than, days
+        .description(translate) 0: logs are kept until you delete them. Checked when a recording starts. Only files written by this feature are deleted, never other files in the folder.
+    input.form-control(
+        type='number',
+        min='0',
+        [(ngModel)]='settings.retentionDays',
+        (change)='saveNumber("retentionDays")',
+    )
+
+.form-line
+    .header
+        .title(translate) Maximum size of the log folder, MB
+        .description(translate) The oldest session logs are deleted when together they grow beyond this. Other files in the folder are neither counted nor deleted. 0: no limit.
+    input.form-control(
+        type='number',
+        min='0',
+        [(ngModel)]='settings.maxTotalSizeMB',
+        (change)='saveNumber("maxTotalSizeMB")',
+    )
+
+h4.mt-4.mb-3(translate) Record automatically
+
+.text-muted.mb-3(*ngIf='!rules.length', translate) No rules: a tab is recorded only when you start it.
+
+.alert.alert-warning(*ngIf='rules.length > pendingCount')
+    div(translate) Tabs that match a rule are recorded from the moment they open, without asking, in the default format. That includes tabs restored after a restart. A notice appears each time.
+
+.alert.alert-info.d-flex.align-items-center(*ngIf='pendingCount')
+    .me-auto(translate) Rules marked "not in effect" came with the configuration and were never confirmed on this computer. They record nothing until you turn them on.
+    button.btn.btn-secondary.flex-shrink-0.ms-3((click)='confirmPending()', translate) Turn on…
+
+.list-group.mb-3(*ngIf='rules.length')
+    .list-group-item.d-flex.align-items-center(*ngFor='let rule of rules')
+        .me-auto
+            span {{describeRule(rule)}}
+            span.badge.bg-secondary.ms-2(*ngIf='isPending(rule)', translate) not in effect
+        button.btn.btn-link.text-danger((click)='removeRule(rule)', [title]='"Remove"|translate')
+            i.fas.fa-trash
+
+.d-flex.align-items-center
+    select.form-control.w-auto.me-2(
+        [(ngModel)]='newRuleType',
+        (ngModelChange)='onRuleTypeChange()',
+    )
+        option(value='name', translate) Profile name matches
+        option(value='host', translate) Host matches
+        option(value='profile', translate) Profile
+        option(value='group', translate) Group
+    input.form-control.me-2(
+        *ngIf='newRuleType === "name" || newRuleType === "host"',
+        type='text',
+        maxlength='256',
+        [placeholder]='newRuleType === "host" ? "*.prod.example.com" : "prod-*"',
+        [(ngModel)]='newRuleValue',
+        (keyup.enter)='addRule()',
+    )
+    select.form-control.me-2(*ngIf='newRuleType === "profile"', [(ngModel)]='newRuleValue')
+        option(*ngFor='let profile of profiles', [value]='profile.id') {{profile.name}}
+    select.form-control.me-2(*ngIf='newRuleType === "group"', [(ngModel)]='newRuleValue')
+        option(*ngFor='let group of groups', [value]='group.id') {{group.name}}
+    button.btn.btn-primary.flex-shrink-0((click)='addRule()', [disabled]='!newRuleValue', translate) Add rule
+
+.text-muted.mt-2(translate) * matches any text and ? one character; upper and lower case are the same.

@@ -1,0 +1,38 @@
+// The mark of a pane whose output is being written to a file
+.session-log-badge {
+    position: absolute;
+    top: 6px;
+    right: 22px;
+    z-index: 5;
+    padding: 1px 7px 1px 6px;
+    border-radius: 9px;
+    background: rgba(200, 30, 30, .85);
+    color: #fff;
+    font: 600 10px/16px system-ui, sans-serif;
+    letter-spacing: .06em;
+    pointer-events: none;
+    user-select: none;
+
+    &::before {
+        content: '';
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        margin-right: 5px;
+        border-radius: 50%;
+        background: #fff;
+        vertical-align: 1px;
+    }
+}
+
+// The same for the tab header, so a tab in the background shows it too
+tab-header.session-log-recording .name::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #e03131;
+    vertical-align: 0;
+}
