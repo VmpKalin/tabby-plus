@@ -6,6 +6,15 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 ### Security
 
+- Security review of the fork's code; findings and fixes are in `docs/SECURITY_REVIEW.md`. The ones you may notice:
+  - A host file you add can no longer bring a `ProxyCommand`, agent/X11 forwarding or port forwards with it; the panel says what it left out.
+  - The host key dialog starts with the focus on Cancel; a known host is asked for the key type on record first.
+  - "Edit locally" asks before opening a script or executable; downloads lose their execute permission unless you tick "Keep execute permission on downloads".
+  - Remote delete shows host and folder and starts on Cancel.
+  - tmux sessions are only looked up while a tmux panel is open (`tmux.backgroundPolling` switches it off).
+  - Workspace start-up commands are not typed into tmux panes or after you pressed a key.
+  - A snippet that runs the clipboard, or uses a directory or host reported by the terminal that contains shell characters, shows a preview first. Variables named like `password`, `token` or `key` are masked and not remembered.
+  - In plain host lists only the first word after the address is the server's name.
 - Updated Electron to 43.9.2, `shell-quote` to 1.12.0, `js-yaml` to 4.3.3 and the build-tool dependencies flagged by `yarn audit` (`cross-spawn`, `undici`, `ws`, `brace-expansion`, `minimatch` and others) to patched releases. Remaining advisories are listed with reasons in `docs/TEST_PLAN.md`.
 
 ### Servers from host files (`tabby-hosts`)

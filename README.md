@@ -85,7 +85,8 @@ This started as a personal tool and is shared as it is.
 - **Windows and Linux**: packages are built on GitHub (x64), but nobody has installed and tried them yet.
 - There is no release yet. Packages come from the `Packages` workflow (see below) or from your own build.
 - Nothing is signed with a paid certificate, so macOS and Windows warn on first start.
-- Automatic updates and crash reporting are switched off.
+- Automatic updates and crash reporting are switched off, so an installed copy does not learn about fixes: watch the repository.
+- The fork's code has had one security review: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) lists what was found, what was fixed and what is still open.
 - Known problems are listed in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). One to know before you rely on it:
   the encrypted vault is Tabby's, and its key derivation is weaker than it should be. The details and the
   proposed fix are in [docs/FEATURE_AUDIT.md](docs/FEATURE_AUDIT.md).

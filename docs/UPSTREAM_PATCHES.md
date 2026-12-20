@@ -127,3 +127,9 @@ Removed upstream behaviour: the toast "Could not set up port forward on {host}" 
 | `tabby-core/src/services/hotkeys.service.ts` | `trigger()` takes the focus out of a text field first | `hotkey$` is silent while an input has the focus |
 | `scripts/vars.mjs`, root `package.json` | `tabby-hosts` in the plugin list and test glob | Build list |
 | `scripts/build-macos.mjs` | With `ADHOC_SIGN=1` and no certificate, an `afterPack` step signs the app ad hoc before the dmg/zip are made | Build script; unsigned apps do not start on Apple silicon |
+| `tabby-terminal/src/middleware/oscProcessing.ts` | A reported working directory with control characters is ignored | Security review: the value is later typed into a shell |
+| `tabby-local/src/cli.ts`, `tabby-terminal/src/cli.ts` | Confirmation for `run` / `paste`: Cancel is the default button | Security review |
+| `tabby-electron/src/services/shellIntegration.service.ts` | Executable path quoted in the Windows registry command | The fork's install path has a space |
+| `tabby-electron/src/sshConfigImport.ts` | `restricted` mode for configurations that are not the user's own: no ProxyCommand, forwarding, wide `Include` | Used by `tabby-hosts` for added files |
+| `tabby-ssh` (known hosts, auth, shell, multiplexer, host key dialog, keyboard-interactive panel) | Fixes listed in `docs/SECURITY_REVIEW.md` | Security review |
+
