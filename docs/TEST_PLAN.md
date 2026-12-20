@@ -337,3 +337,24 @@ Lab: `docker compose -f test-env/docker-compose.yml up -d` (accounts in `test-en
 
 Automated: `yarn test:ssh-term` (errors, timeout, forward state, counters, keyboard-interactive rules), `yarn test:unit` (backoff), and against the running lab without a window:
 `ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron tabby-ssh/test/lab/run.mjs session-scenarios.mjs` and `… run.mjs tab-scenarios.mjs`.
+
+## Environments, blocks, tunnels, triggers, quick select, session log
+
+Not yet run. Lab as above.
+
+| # | Steps | Expected |
+|---|---|---|
+| N1 | Start the application after the update | It starts; Settings shows Environments, Command blocks, Tunnels, Triggers, Quick select, Session log |
+| N2 | Environments → "Add the usual rules"; open a profile with `prod` in its name | Tab is red, pane shows `PROD` |
+| N3 | In that tab type `rm -rf /tmp/x` and Enter | Dialog names host and command, focus on Cancel; Cancel leaves the line at the prompt, unsent |
+| N4 | Same tab: Up-arrow to a dangerous command, Enter | Dialog shows the line from the screen |
+| N5 | Workspace with a start-up command on a production profile, opened in the background | The question appears before the command runs |
+| N6 | Paste the bash/zsh snippet from Settings → Command blocks, new shell, run `true`, `false`, `sleep 20` | Green, red marks; duration on the third; "jump to previous prompt" works; "copy last output" gives the output only |
+| N7 | `sleep 20` and switch to another tab | Notification with status and duration; click focuses the tab |
+| N8 | Tunnel: local 15432 → `127.0.0.1:22` on `lab-password`, switch on | Password prompt, then On; `nc localhost 15432` shows an SSH banner; switch off closes the port |
+| N9 | Same tunnel with the port taken by another program | Error naming the port, state stays off |
+| N10 | Tunnel to a host whose key changed (lab: `KEYONLY_HOSTKEY=keyonly_rotated`, see `test-env/README.md`), verification on and off | Refused both times, no login attempt |
+| N11 | Enable the `error` trigger, `echo error` | Line highlighted; with the tab in the background a notification, once per 10 s |
+| N12 | `Ctrl-Shift-G` with URLs and paths on screen | Labels over them; a label copies; Shift-label pastes at the prompt without Enter; Esc cancels; keys do not reach the shell |
+| N13 | Session log: record as text, run `echo hi`, type a password at `sudo -k; sudo true`, stop | REC badge while recording; file is 0600, has `hi`, does not have the password |
+| N14 | Close the window while recording | The log ends with the last output and the "stopped" line |

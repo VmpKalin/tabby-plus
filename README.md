@@ -56,6 +56,12 @@ is blocked until you remove the old key yourself in the settings.
 - **tmux**: list the sessions of a server, attach, create, rename and kill them.
 - **Workspaces and parked tabs**: save a set of tabs and open it again later; put a tab aside without closing its session.
 - **Import a running terminal** from another terminal application, with its folder and, where the shell keeps one, its history.
+- **Environments**: production tabs are red with a `PROD` badge, and a dangerous command there asks before it runs.
+- **Command blocks** (with shell integration): jump between prompts, copy the output of one command, see status and duration, get a notification when a long command ends in another tab.
+- **Tunnels**: saved SSH port forwards with a switch, without keeping a terminal tab open.
+- **Triggers**: a regular expression on output highlights the line or raises a notification.
+- **Quick select**: label every URL, address, path and hash on screen and copy one with two key presses.
+- **Session log**: record a tab's output to a text file or an asciinema recording.
 - **A full macOS menu bar** and the hotkey of each button in its tooltip.
 - SSH fixes: a dead link is reported after about 15 seconds; a key that the SSH agent does not hold no longer breaks the login.
 
@@ -72,10 +78,12 @@ is blocked until you remove the old key yourself in the settings.
 | tmux sessions | `⌘⇧M` | `Ctrl+Shift+M` |
 | Import a terminal | `⌘⇧O` | `Ctrl+Shift+O` |
 | Collapse the tab column | `⌘⇧B` | `Ctrl+Shift+B` |
+| Quick select | `⌘⇧G` | `Ctrl+Shift+G` |
 
 All hotkeys can be changed in Settings → Hotkeys. [CHANGELOG.md](CHANGELOG.md) has the full list of differences
 from Tabby, and each plugin has its own README (`tabby-hosts`, `tabby-switcher`, `tabby-snippets`,
-`tabby-sftp-plus`, `tabby-tmux`, `tabby-workspaces`, `tabby-sidebar`, `tabby-import`).
+`tabby-sftp-plus`, `tabby-tmux`, `tabby-workspaces`, `tabby-sidebar`, `tabby-import`, `tabby-environments`,
+`tabby-blocks`, `tabby-tunnels`, `tabby-triggers`, `tabby-quickselect`, `tabby-session-log`).
 
 ## Status
 
@@ -86,6 +94,7 @@ This started as a personal tool and is shared as it is.
 - There is no release yet. Packages come from the `Packages` workflow (see below) or from your own build.
 - Nothing is signed with a paid certificate, so macOS and Windows warn on first start.
 - Automatic updates and crash reporting are switched off, so an installed copy does not learn about fixes: watch the repository.
+- Environments, command blocks, tunnels, triggers, quick select and the session log are new and so far checked by tests and code review only: they have not been used in the running application yet.
 - The fork's code has had one security review: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) lists what was found, what was fixed and what is still open.
 - Known problems are listed in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). One to know before you rely on it:
   the encrypted vault is Tabby's, and its key derivation is weaker than it should be. The details and the

@@ -41,6 +41,12 @@ export const builtinPlugins = [
     'tabby-sidebar',
     'tabby-import',
     'tabby-hosts',
+    'tabby-environments',
+    'tabby-blocks',
+    'tabby-tunnels',
+    'tabby-triggers',
+    'tabby-quickselect',
+    'tabby-session-log',
 ]
 
 export const packagesWithDocs = [

@@ -132,4 +132,5 @@ Removed upstream behaviour: the toast "Could not set up port forward on {host}" 
 | `tabby-electron/src/services/shellIntegration.service.ts` | Executable path quoted in the Windows registry command | The fork's install path has a space |
 | `tabby-electron/src/sshConfigImport.ts` | `restricted` mode for configurations that are not the user's own: no ProxyCommand, forwarding, wide `Include` | Used by `tabby-hosts` for added files |
 | `tabby-ssh` (known hosts, auth, shell, multiplexer, host key dialog, keyboard-interactive panel) | Fixes listed in `docs/SECURITY_REVIEW.md` | Security review |
-
+| `tabby-ssh/src/index.ts` | Exports `ForwardedPort`, `describeSSHError`, `formatSSHError` | `tabby-tunnels` starts forwards and classifies errors without a tab |
+| `tabby-ssh/src/session/ssh.ts` | Public `refuseChangedHostKey` (default false) honoured in `verifyHostKey()` before authentication; public getter `hostKeyChanged` | A tunnel must refuse a changed key even with verification switched off; tabs are unchanged |

@@ -159,3 +159,14 @@ Collected from the work on each area. See [`TEST_PLAN.md`](TEST_PLAN.md) for wha
 - Friendly messages and the status line hints from the pure modules are English only; the status line itself goes through `translate` but the new strings have no translations yet.
 - Per-profile overrides of the backoff numbers are not exposed; `ssh.reconnect.*` is global.
 - The remote-forward "address already in use on the server" case cannot be told apart from "not permitted": the server only answers `RequestDenied`, so the hint lists the possible causes.
+
+### Environments, blocks, tunnels, triggers, quick select, session log
+
+- None of the six plugins has been run in the application: dialogs, badges, marks, the label overlay and the settings pages were checked by reading templates against components, not by looking at them. Nothing was tried on Windows or Linux, against a live SSH server, or with Windows PowerShell 5.1 and fish 4.
+- Environments: nothing is asked inside tmux, screen or any full-screen program. Aliases, scripts and functions are not seen through. Multi-line commands are judged line by line. A password prompt in other words than password/passphrase/PIN/verification code is not recognised. Enter sent as a kitty/modifyOtherKeys sequence is not detected. A manual choice of environment is lost on restart.
+- Blocks: bash older than 4.4 (macOS `/bin/bash`) has no `PS0`, so prompts are marked but there are no statuses, durations or notifications. tmux mixes the marks of its panes. With 200 blocks in a full scrollback, bulk output is about five times slower than with none (90 ms against 18 ms for 20,000 lines, measured without a window). A program can fake marks and so one "finished" notification per threshold.
+- Tunnels: a connect cannot be interrupted while it waits for TCP or for the host key answer; the session is dropped when that returns. Abandoning a login dismisses password prompts opened since the connect began, which could include another tab's prompt opened in the same moment. The jump-host set-up is a copy of about 40 lines from `SSHTabComponent`.
+- Triggers: the line the cursor is on is matched only once the cursor leaves it. Text rewritten in place above earlier output is highlighted but does not notify. An accepted expression can still cost about 0.2 s on one hostile line before it is switched off.
+- Quick select: a URL wrapped by tmux or vim themselves is matched only to the edge of the row; paths with spaces are cut at the space; a prompt like `me@host:~/dir` is offered as an scp-style URL. Only the focused pane gets labels.
+- Session log: redaction misses `mysql -psecret`, `sshpass -p`, bare tokens without a known prefix and keys printed in unusual layouts, and is not applied to asciicast files. On a crash up to about 250 ms of output is lost. Programs that paint the screen without the alternate screen leave fragments in text logs.
+- The new strings are English only.

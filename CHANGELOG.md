@@ -17,6 +17,47 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
   - In plain host lists only the first word after the address is the server's name.
 - Updated Electron to 43.9.2, `shell-quote` to 1.12.0, `js-yaml` to 4.3.3 and the build-tool dependencies flagged by `yarn audit` (`cross-spawn`, `undici`, `ws`, `brace-expansion`, `minimatch` and others) to patched releases. Remaining advisories are listed with reasons in `docs/TEST_PLAN.md`.
 
+### Environments and a question before a dangerous command (`tabby-environments`)
+
+- Settings → Environments: Production (red), Staging (amber) and Development (green) to start with. A tab gets its environment from rules on the profile, its group, its name or its host (`*prod*`), or by hand with "Set environment for this tab…". No rule ships switched on; one button adds the usual three.
+- A tab in an environment has the environment's colour and a badge (`PROD`) in the corner of each pane.
+- Production asks before a dangerous command: Enter is held and a dialog shows host and command, with Cancel as the default. "Dangerous" is a list of patterns you can edit (`rm -rf`, `DROP`, `kubectl delete`, `terraform destroy`, `shutdown` and others); an environment can also ask before every command. A paste of several lines always asks.
+- The typed line is followed on a best-effort basis; when it cannot be known (history, cursor keys, completion) the line on screen is used. Nothing is asked inside full-screen programs, which includes tmux.
+
+### Command blocks and "it finished" notifications (`tabby-blocks`)
+
+- With shell integration (OSC 133 marks, the same ones VS Code, WezTerm, kitty and iTerm2 use) each command becomes a block: jump to the previous or next prompt, copy the output or the command line of a block, see a mark coloured by exit status and the duration of long commands.
+- Settings → Command blocks has the snippet for bash, zsh, fish and PowerShell to paste into the shell's start-up file (on the server for SSH). Tabby Plus does not edit start-up files itself. Without the snippet the plugin does nothing.
+- A command that ran longer than 15 s and ends while you are in another tab or window raises a desktop notification with its status and duration.
+- "Notify when this tab goes quiet" for shells without integration.
+
+### Tunnels (`tabby-tunnels`)
+
+- Saved SSH port forwards with a switch, without a terminal tab: local, remote and dynamic (SOCKS), on any SSH profile including its jump hosts. The list (toolbar button "Tunnels…") shows state, the reason of an error and the local address with a Copy button.
+- A tunnel uses the same host key check and login as a tab. A changed host key refuses the tunnel even when host key verification is switched off.
+- Listening on anything but the loopback address needs a tick per tunnel. A local port that is taken is an error, never another port.
+- Optional per tunnel: start with the application, reconnect after a drop (never after a failed login or a host key problem).
+- "Save as tunnel" for forwards already defined on a profile.
+
+### Triggers (`tabby-triggers`)
+
+- A regular expression on finished output lines leads to a highlight, a desktop notification, the tab's activity mark or the bell. Scope per trigger: all tabs, profiles, a group, or a pattern on name or host.
+- Three examples ship switched off (`error|fatal|panic|exception`, `warn(ing)?`, `FAILED`). Settings → Triggers has a test box and import/export.
+- There is deliberately no action that types into the terminal or runs a program. Expressions that could hang the window are refused; a slow one is switched off for the session.
+
+### Quick select (`tabby-quickselect`)
+
+- `Ctrl-Shift-G` / `⌘-Shift-G` labels every URL, IP address, path, `file:line`, git hash, UUID, e-mail address, AWS ARN and resource id on screen with one or two letters; typing the label copies the text. Shift on the last key also pastes it at the prompt (one line, control characters removed).
+- "Quick open" (no default key) labels only http and https links and opens the chosen one in the browser.
+- Custom patterns in Settings → Quick select.
+
+### Session log (`tabby-session-log`)
+
+- Records the output of a tab to a file, off by default: plain text (escape sequences removed, best-effort redaction of passwords, tokens and private keys) or asciicast v2 for replay with asciinema (raw, no redaction). A recording pane shows a red REC badge.
+- Only output is recorded, never the keyboard. Whatever a program prints is in the file, including the echo of what you type. On tabs that echo locally (serial, telnet, local-echo input modes) it asks first.
+- Files are created private (0600) in `session-logs` next to the configuration file, never overwrite another file, rotate at 50 MB. Old logs are deleted only if you set a limit, and only files this plugin wrote.
+- Auto-record rules must be confirmed on each computer, so a synced configuration cannot switch recording on.
+
 ### Servers from host files (`tabby-hosts`)
 
 - New panel "Servers" (`⌘-Shift-L` / `Ctrl-Shift-L`, button in the tab column, start page, Shell menu): lists the servers of `~/.ssh/config` and of any host files you add (SSH configs, `/etc/hosts`, Ansible inventories in INI or YAML, plain address lists) with user, address, group and jump host. Click or Enter opens an SSH tab. Files can be picked or dropped on the panel and are re-read when they change.
