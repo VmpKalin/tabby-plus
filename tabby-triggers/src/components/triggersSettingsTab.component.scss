@@ -1,0 +1,25 @@
+.regex {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: monospace;
+    font-size: 0.85em;
+}
+
+.swatch {
+    flex: none;
+    padding: 0 0.35rem;
+    border-radius: 0.2rem;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    font-family: monospace;
+    font-size: 0.85em;
+}
+
+.collapse-item.list-group-item-action {
+    cursor: pointer;
+}
+
+input[type=number].form-control {
+    width: 8rem;
+}

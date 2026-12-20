@@ -1,0 +1,191 @@
+.modal-header
+    h3.m-0(*ngIf='isNew', translate) New trigger
+    h3.m-0(*ngIf='!isNew') {{trigger.name || ("Trigger"|translate)}}
+
+.modal-body
+    .row
+        .col-12.col-lg-7
+            .mb-3
+                label.form-label(translate) Name
+                input.form-control(
+                    type='text',
+                    autofocus,
+                    [maxlength]='maxNameLength',
+                    [(ngModel)]='trigger.name'
+                )
+
+            .mb-3
+                label.form-label(translate) Regular expression
+                input.form-control.regex(
+                    type='text',
+                    spellcheck='false',
+                    autocomplete='off',
+                    placeholder='error|fatal',
+                    [maxlength]='maxRegexLength',
+                    [(ngModel)]='trigger.regex',
+                    (ngModelChange)='update()'
+                )
+                .form-text.text-muted(translate) JavaScript syntax, without the slashes. Tried on each finished line of output.
+                .form-check.mt-2
+                    input.form-check-input(
+                        type='checkbox',
+                        id='trigger-case',
+                        [(ngModel)]='trigger.caseInsensitive',
+                        (ngModelChange)='update()'
+                    )
+                    label.form-check-label(for='trigger-case', translate) Ignore case
+
+            ng-container(*ngIf='trigger.regex')
+                div(
+                    *ngFor='let issue of check.issues',
+                    [class]='issue.severity === "error" ? "alert alert-danger" : "alert alert-warning"'
+                ) {{issue.message}}
+
+            .mb-3
+                label.form-label(translate) Try it
+                textarea.form-control.sample(
+                    rows='4',
+                    spellcheck='false',
+                    autocomplete='off',
+                    [(ngModel)]='sample',
+                    (ngModelChange)='update()'
+                )
+                .preview.mt-2(*ngIf='preview')
+                    div(
+                        *ngFor='let line of preview.lines',
+                        [ngStyle]='line.matched && trigger.highlight.wholeLine ? previewStyle : null'
+                    )
+                        ng-container(*ngFor='let segment of line.segments')
+                            span.hit(*ngIf='segment.hit', [ngStyle]='trigger.highlight.wholeLine ? null : previewStyle') {{segment.text}}
+                            span(*ngIf='!segment.hit') {{segment.text}}
+                        span(*ngIf='!line.segments[0].text') &nbsp;
+                .form-text.text-muted(*ngIf='preview') {{summary}}
+
+        .col-12.col-lg-5
+            .mb-3
+                label.form-label(translate) Applies to
+                select.form-control([(ngModel)]='trigger.scope.type')
+                    option(ngValue='all', translate) All terminals
+                    option(ngValue='profiles', translate) Chosen profiles
+                    option(ngValue='group', translate) A profile group
+                    option(ngValue='glob', translate) Profile name or host matching a pattern
+
+            .mb-3(*ngIf='trigger.scope.type === "profiles"')
+                .profiles
+                    .form-check(*ngFor='let profile of profiles')
+                        input.form-check-input(
+                            type='checkbox',
+                            [id]='"trigger-profile-" + profile.id',
+                            [checked]='profileIds.has(profile.id)',
+                            (change)='toggleProfile(profile.id)'
+                        )
+                        label.form-check-label([for]='"trigger-profile-" + profile.id')
+                            span {{profile.name}}
+                            span.text-muted.ms-2 {{profile.description}}
+
+            .mb-3(*ngIf='trigger.scope.type === "group"')
+                select.form-control([(ngModel)]='trigger.scope.group')
+                    option(*ngFor='let group of groups', [ngValue]='group.id') {{group.name}}
+                .form-text.text-muted(translate) Profiles in the group and in its subgroups
+
+            .mb-3(*ngIf='trigger.scope.type === "glob"')
+                input.form-control(
+                    type='text',
+                    spellcheck='false',
+                    placeholder='*.prod.example.com, db-*, !bastion',
+                    [(ngModel)]='trigger.scope.glob'
+                )
+                .form-text.text-muted(translate) Wildcards * and ?, several patterns separated by commas, !pattern excludes.
+
+            .mb-3
+                .form-check
+                    input.form-check-input(
+                        type='checkbox',
+                        id='trigger-highlight',
+                        [(ngModel)]='trigger.highlight.enabled',
+                        (ngModelChange)='update()'
+                    )
+                    label.form-check-label(for='trigger-highlight', translate) Highlight
+                ng-container(*ngIf='trigger.highlight.enabled')
+                    .d-flex.align-items-center.mt-2
+                        label.color-label(translate) Background
+                        select.form-control([(ngModel)]='backgroundChoice', (ngModelChange)='update()')
+                            option(ngValue='', translate) Unchanged
+                            option(*ngFor='let name of palette', [ngValue]='name') {{name}}
+                            option(ngValue='custom', translate) Custom
+                        input.form-control.ms-2.hex(
+                            *ngIf='backgroundChoice === "custom"',
+                            type='text',
+                            placeholder='#rrggbb',
+                            [(ngModel)]='backgroundCustom',
+                            (ngModelChange)='update()'
+                        )
+                    .d-flex.align-items-center.mt-2
+                        label.color-label(translate) Text
+                        select.form-control([(ngModel)]='foregroundChoice', (ngModelChange)='update()')
+                            option(ngValue='', translate) Unchanged
+                            option(*ngFor='let name of palette', [ngValue]='name') {{name}}
+                            option(ngValue='custom', translate) Custom
+                        input.form-control.ms-2.hex(
+                            *ngIf='foregroundChoice === "custom"',
+                            type='text',
+                            placeholder='#rrggbb',
+                            [(ngModel)]='foregroundCustom',
+                            (ngModelChange)='update()'
+                        )
+                    .text-danger.mt-1(*ngIf='!colorsValid', translate) A custom colour is written as #rrggbb
+                    .form-check.mt-2
+                        input.form-check-input(
+                            type='checkbox',
+                            id='trigger-whole-line',
+                            [(ngModel)]='trigger.highlight.wholeLine',
+                            (ngModelChange)='update()'
+                        )
+                        label.form-check-label(for='trigger-whole-line', translate) The whole line, not just the match
+
+            .mb-3
+                .form-check
+                    input.form-check-input(
+                        type='checkbox',
+                        id='trigger-notify',
+                        [(ngModel)]='trigger.notify.enabled'
+                    )
+                    label.form-check-label(for='trigger-notify', translate) Desktop notification
+                ng-container(*ngIf='trigger.notify.enabled')
+                    input.form-control.mt-2(
+                        type='text',
+                        [placeholder]='"Title"|translate',
+                        [maxlength]='maxTemplateLength',
+                        [(ngModel)]='trigger.notify.title'
+                    )
+                    input.form-control.mt-2(
+                        type='text',
+                        [placeholder]='"Text (optional)"|translate',
+                        [maxlength]='maxTemplateLength',
+                        [(ngModel)]='trigger.notify.body'
+                    )
+                    .form-text.text-muted
+                        span(translate) Placeholders:
+                        code.ms-1 {{ '{' }}match{{ '}' }}
+                        code.ms-1 {{ '{' }}tab{{ '}' }}
+                        code.ms-1 {{ '{' }}trigger{{ '}' }}
+
+            .mb-3
+                .form-check
+                    input.form-check-input(
+                        type='checkbox',
+                        id='trigger-activity',
+                        [(ngModel)]='trigger.markActivity'
+                    )
+                    label.form-check-label(for='trigger-activity', translate) Mark the tab as having activity
+                .form-check
+                    input.form-check-input(
+                        type='checkbox',
+                        id='trigger-bell',
+                        [(ngModel)]='trigger.bell'
+                    )
+                    label.form-check-label(for='trigger-bell', translate) Play the bell
+
+.modal-footer
+    button.btn.btn-primary((click)='save()', [disabled]='!canSave', translate) Save
+    button.btn.btn-danger((click)='cancel()', translate) Cancel

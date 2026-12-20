@@ -1,0 +1,173 @@
+h3.mb-3(translate) Triggers
+
+.text-muted.mb-3(translate) A trigger watches what terminals print. When a finished line matches its regular expression, the text is highlighted or you get a notification. Triggers never type into a terminal and never run a program.
+
+.form-line
+    .header
+        .title(translate) Run triggers
+        .description(translate) Switches every trigger on or off at once
+    toggle(
+        [(ngModel)]='config.store.triggers.enabled',
+        (ngModelChange)='config.save()'
+    )
+
+.d-flex.mb-3.mt-4
+    button.btn.btn-primary.flex-shrink-0((click)='newTrigger()', [disabled]='triggers.length >= maxTriggers')
+        i.fas.fa-fw.fa-plus
+        span(translate) New trigger
+
+    div(ngbDropdown).d-inline-block.flex-shrink-0.ms-2
+        button.btn.btn-secondary(ngbDropdownToggle, translate) Options
+        div(ngbDropdownMenu)
+            button(ngbDropdownItem, (click)='importTriggers()')
+                i.fas.fa-fw.fa-file-import
+                span(translate) Import from a JSON file
+            button(ngbDropdownItem, (click)='exportTriggers()', [disabled]='!triggers.length')
+                i.fas.fa-fw.fa-file-export
+                span(translate) Export to a JSON file
+
+.text-center.text-muted.my-5(*ngIf='!rows.length')
+    i.fas.fa-bolt.fa-3x.m-3
+    h4.m-3(translate) No triggers yet
+
+.d-flex.flex-column.my-3.p-2.collapse-container(*ngIf='rows.length')
+    .collapse-item.list-group-item-action.d-flex.align-items-center.p-1(
+        *ngFor='let row of rows; trackBy: trackById; let i = index',
+        (click)='edit(row.trigger)'
+    )
+        .ms-1((click)='$event.stopPropagation()')
+            toggle(
+                [ngModel]='row.trigger.enabled',
+                (ngModelChange)='setEnabled(row.trigger, $event)',
+                [title]='"Enabled"|translate'
+            )
+        span.swatch.ms-2(
+            *ngIf='row.foreground || row.background',
+            [style.background-color]='row.background',
+            [style.color]='row.foreground'
+        ) Ab
+        span.ms-2.no-wrap([class.text-muted]='!row.trigger.enabled') {{row.trigger.name || ("Unnamed"|translate)}}
+        .regex.text-muted.no-wrap.ms-3 {{row.trigger.regex}}
+        .me-auto
+        .badge.text-bg-danger.ms-1(*ngIf='row.error', [title]='row.error', translate) Does not run
+        ng-container(*ngIf='row.paused')
+            .badge.text-bg-warning.ms-1(translate) Switched off: too slow
+            button.btn.btn-sm.btn-link.ms-1((click)='$event.stopPropagation(); resume(row.trigger)', translate) Resume
+        i.fas.fa-fw.fa-bell.text-muted.ms-2(*ngIf='row.trigger.notify.enabled', [title]='"Notification"|translate')
+        i.fas.fa-fw.fa-volume-up.text-muted.ms-2(*ngIf='row.trigger.bell', [title]='"Bell"|translate')
+        .badge.text-bg-info.ms-1(*ngIf='row.trigger.scope.type !== "all"', translate) Scoped
+
+        button.btn.btn-sm.btn-link.hover-reveal.ms-1(
+            (click)='$event.stopPropagation(); move(row.trigger, -1)',
+            [disabled]='i === 0',
+            [title]='"Move up"|translate'
+        )
+            i.fas.fa-arrow-up
+        button.btn.btn-sm.btn-link.hover-reveal.ms-1(
+            (click)='$event.stopPropagation(); move(row.trigger, 1)',
+            [disabled]='i === rows.length - 1',
+            [title]='"Move down"|translate'
+        )
+            i.fas.fa-arrow-down
+        button.btn.btn-sm.btn-link.hover-reveal.ms-1(
+            (click)='$event.stopPropagation(); duplicate(row.trigger)',
+            [disabled]='triggers.length >= maxTriggers',
+            [title]='"Duplicate"|translate'
+        )
+            i.fas.fa-copy
+        button.btn.btn-sm.btn-link.hover-reveal.ms-1(
+            (click)='$event.stopPropagation(); remove(row.trigger)',
+            [title]='"Delete"|translate'
+        )
+            i.fas.fa-trash-alt
+
+h4.mt-4.mb-3(translate) Notifications
+
+.form-line
+    .header
+        .title(translate) Only when I am not looking
+        .description(translate) No notification while the terminal that matched has the focus and the window is in front
+    toggle(
+        [(ngModel)]='config.store.triggers.notifyOnlyWhenUnattended',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) At most one notification every
+        .description(translate) Seconds, counted for each trigger and each terminal separately
+    input.form-control(
+        type='number',
+        min='1',
+        max='3600',
+        [(ngModel)]='config.store.triggers.notifyIntervalSeconds',
+        (ngModelChange)='config.save()'
+    )
+
+h4.mt-4.mb-3(translate) Limits
+
+.form-line
+    .header
+        .title(translate) Skip full-screen programs
+        .description(translate) Nothing is matched while an editor, pager or other program uses the alternate screen. When switched off, such screens can cause notifications but are never highlighted
+    toggle(
+        [(ngModel)]='config.store.triggers.skipAlternateScreen',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Characters examined per line
+        .description(translate) The rest of a longer line is ignored (80 to 10000)
+    input.form-control(
+        type='number',
+        min='80',
+        max='10000',
+        [(ngModel)]='config.store.triggers.maxLineLength',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Matches per line
+        .description(translate) Further matches of a trigger on the same line are not looked for (1 to 200)
+    input.form-control(
+        type='number',
+        min='1',
+        max='200',
+        [(ngModel)]='config.store.triggers.maxMatchesPerLine',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Highlights kept per terminal
+        .description(translate) The oldest are dropped beyond this number (0 to 10000)
+    input.form-control(
+        type='number',
+        min='0',
+        max='10000',
+        [(ngModel)]='config.store.triggers.maxDecorations',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Lines to catch up on
+        .description(translate) When output floods and more lines than this are waiting, the old ones are skipped and only the newest are examined (100 to 100000)
+    input.form-control(
+        type='number',
+        min='100',
+        max='100000',
+        [(ngModel)]='config.store.triggers.maxBacklogLines',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Show highlights in the scrollbar
+        .description(translate) Marks highlighted lines in the overview ruler next to the scrollbar
+    toggle(
+        [(ngModel)]='config.store.triggers.overviewRuler',
+        (ngModelChange)='config.save()'
+    )
