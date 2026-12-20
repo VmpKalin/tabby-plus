@@ -1,0 +1,165 @@
+h3.mb-3(translate) Environments
+
+.text-muted.mb-3(translate) An environment marks a terminal with a colour and a badge, and can ask before commands run there. The first matching rule assigns it; a tab's menu sets it by hand.
+
+.d-flex.flex-column.mb-2.p-2.collapse-container(*ngIf='environments.length')
+    .collapse-item.d-flex.align-items-center.p-1(*ngFor='let environment of environments; trackBy: trackByIndex')
+        input.form-control.form-control-color.flex-shrink-0(
+            type='color',
+            [title]='"Colour"|translate',
+            [(ngModel)]='environment.color',
+            (change)='save()'
+        )
+        input.form-control.ms-2.env-name(
+            type='text',
+            maxlength='40',
+            [placeholder]='"Name"|translate',
+            [(ngModel)]='environment.name',
+            (change)='environmentEdited(environment)'
+        )
+        input.form-control.ms-2.env-label(
+            type='text',
+            maxlength='10',
+            [title]='"Badge text"|translate',
+            [placeholder]='"Badge"|translate',
+            [(ngModel)]='environment.label',
+            (change)='environmentEdited(environment)'
+        )
+        select.form-control.ms-2(
+            [(ngModel)]='environment.confirm',
+            (ngModelChange)='save()'
+        )
+            option(*ngFor='let mode of confirmModes', [ngValue]='mode') {{confirmLabel(mode)}}
+        button.btn.btn-sm.btn-link.ms-1(
+            (click)='deleteEnvironment(environment)',
+            [title]='"Delete"|translate'
+        )
+            i.fas.fa-trash-alt
+
+button.btn.btn-secondary.mb-4((click)='addEnvironment()')
+    i.fas.fa-fw.fa-plus
+    span(translate) Add environment
+
+h4.mb-2(translate) Rules
+.text-muted.mb-3(translate) Tried from top to bottom. Group, name and host take wildcards (*prod*, db-??) on the whole value, or a regular expression written as /^db\d+\.prod\./. A group rule also covers the groups inside it.
+
+.d-flex.flex-column.mb-2.p-2.collapse-container(*ngIf='rules.length')
+    .collapse-item.p-1(*ngFor='let rule of rules; let i = index; trackBy: trackByIndex')
+        .d-flex.align-items-center
+            select.form-control.rule-field(
+                [(ngModel)]='rule.field',
+                (ngModelChange)='ruleFieldChanged(rule)'
+            )
+                option(*ngFor='let field of ruleFields', [ngValue]='field') {{fieldLabel(field)}}
+            select.form-control.ms-2(
+                *ngIf='rule.field === "profile"',
+                [(ngModel)]='rule.value',
+                (ngModelChange)='ruleEdited()'
+            )
+                option(value='', disabled, translate) Choose a profile
+                option(*ngFor='let profile of profiles', [ngValue]='profile.id') {{profile.name}}
+            input.form-control.ms-2(
+                *ngIf='rule.field !== "profile"',
+                type='text',
+                maxlength='300',
+                spellcheck='false',
+                placeholder='*prod*',
+                [(ngModel)]='rule.value',
+                (change)='ruleEdited()'
+            )
+            i.fas.fa-arrow-right.mx-2.text-muted
+            select.form-control.rule-environment(
+                [(ngModel)]='rule.environment',
+                (ngModelChange)='ruleEdited()'
+            )
+                option(*ngFor='let environment of environments', [ngValue]='environment.id') {{environment.name}}
+            button.btn.btn-sm.btn-link.ms-1((click)='moveRule(i, -1)', [disabled]='i === 0', [title]='"Move up"|translate')
+                i.fas.fa-arrow-up
+            button.btn.btn-sm.btn-link.ms-1((click)='moveRule(i, 1)', [disabled]='i === rules.length - 1', [title]='"Move down"|translate')
+                i.fas.fa-arrow-down
+            button.btn.btn-sm.btn-link.ms-1((click)='deleteRule(i)', [title]='"Delete"|translate')
+                i.fas.fa-trash-alt
+        .text-danger.small.mt-1(*ngIf='ruleError(rule)') {{ruleError(rule)}}
+
+.mb-4
+    button.btn.btn-secondary((click)='addRule()', [disabled]='!canAddRule')
+        i.fas.fa-fw.fa-plus
+        span(translate) Add rule
+    button.btn.btn-link.ms-2((click)='addSuggestedRules()', [disabled]='!canAddRule')
+        span(translate) Add the usual rules (*prod*, *stag*, *dev*)
+
+h4.mb-2(translate) Marking
+
+.form-line
+    .header
+        .title(translate) Colour the tab
+        .description(translate) The environment's colour replaces the tab colour of the profile
+    toggle(
+        [(ngModel)]='config.store.environments.colorTabs',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Badge in the terminal
+        .description(translate) The environment's short name in a corner of every pane, with a thin line in its colour
+    toggle(
+        [(ngModel)]='config.store.environments.showBadge',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line(*ngIf='config.store.environments.showBadge')
+    .header
+        .title(translate) Badge corner
+    select.form-control(
+        [(ngModel)]='config.store.environments.badgePosition',
+        (ngModelChange)='config.save()'
+    )
+        option(ngValue='top-right', translate) Top right
+        option(ngValue='bottom-right', translate) Bottom right
+
+h4.mt-4.mb-2(translate) Dangerous commands
+.text-muted.mb-2(translate) One regular expression per line, matched without regard to case against the command line when Enter is pressed. Lines starting with "# " are notes.
+
+textarea.form-control.patterns(
+    rows='12',
+    spellcheck='false',
+    [(ngModel)]='patternsText',
+    (ngModelChange)='patternsEdited()'
+)
+
+.text-danger.small.mt-1(*ngFor='let problem of patternProblems')
+    span(translate) Not used:
+    code.mx-1 {{problem.source}}
+    span — {{problem.error}}
+.text-warning.small.mt-1(*ngFor='let source of slowPatterns')
+    span(translate) Switched off because it was slow:
+    code.mx-1 {{source}}
+
+.d-flex.align-items-center.mt-2
+    button.btn.btn-primary((click)='savePatterns()', [disabled]='!patternsDirty')
+        span(translate) Save patterns
+    button.btn.btn-secondary.ms-2((click)='loadPatterns()', [disabled]='!patternsDirty')
+        span(translate) Discard changes
+    button.btn.btn-link.ms-2((click)='resetPatterns()')
+        span(translate) Reset to the built-in list
+    .text-muted.ms-auto {{patternCount}} #[span(translate) patterns in use]
+
+.input-group.mt-3
+    .input-group-text(translate) Try a command
+    input.form-control.sample(
+        type='text',
+        spellcheck='false',
+        placeholder='sudo systemctl restart nginx',
+        [(ngModel)]='sample',
+        (ngModelChange)='trySample()'
+    )
+.small.mt-1(*ngIf='sample.trim()')
+    span.text-success(*ngIf='!sampleResult', translate) No pattern matches: it would run without a question
+    span.text-danger(*ngIf='sampleResult')
+        span(translate) Would be asked about. Matches:
+        code.ms-1 {{sampleResult}}
+
+.alert.alert-info.mt-4
+    i.fas.fa-fw.fa-info-circle.me-2
+    span(translate) The confirmation is a safety net, not a lock. Tabby follows what you type since the last Enter and gives up when the line is edited with history, completion or cursor keys; then it reads the line off the screen instead. It does not ask inside full-screen programs (vim, less, tmux, screen) or at password prompts, and it cannot see what a script or an alias will do.

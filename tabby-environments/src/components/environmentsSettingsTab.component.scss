@@ -1,0 +1,37 @@
+.env-name {
+    flex: 1 1 12em;
+}
+
+.env-label {
+    flex: 0 0 7em;
+}
+
+.form-control-color {
+    width: 3em;
+    padding: 0.2em;
+}
+
+.rule-field {
+    flex: 0 0 14em;
+}
+
+.rule-environment {
+    flex: 0 0 11em;
+}
+
+select.form-control {
+    width: auto;
+}
+
+.collapse-item > .d-flex > input.form-control,
+.collapse-item > .d-flex > select.form-control:not(.rule-field):not(.rule-environment) {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.patterns,
+.sample {
+    font-family: monospace;
+    font-size: 0.85em;
+    white-space: pre;
+}
