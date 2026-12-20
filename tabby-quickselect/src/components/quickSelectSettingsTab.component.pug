@@ -1,0 +1,125 @@
+h3.mb-3(translate) Quick select
+
+.text-muted.mb-2(translate) Press the hotkey in a terminal: everything on screen that looks like an address, a path or an id gets a short label. Type the label to copy the text; hold Shift on the last key to also paste it at the prompt. Esc or any other key cancels.
+
+.text-muted.mb-4
+    span(translate) Default hotkey for "Quick select":
+    code.ms-1.me-1 {{ hotkeyHint }}
+    span(translate) "Quick open" labels only web links and opens the chosen one in the browser; it has no default hotkey. Both can be changed under Hotkeys.
+
+.form-line
+    .header
+        .title(translate) When a label is typed
+        .description(translate) Shift on the last key does the other one. Pasted text never includes a line break, so nothing runs by itself.
+    select.form-control(
+        [(ngModel)]='config.store.quickselect.defaultAction',
+        (ngModelChange)='config.save()',
+    )
+        option(value='copy', translate) Copy
+        option(value='paste', translate) Copy and paste into the terminal
+
+.form-line
+    .header
+        .title(translate) Label letters
+        .description(translate) Letters and digits, the easiest to reach first: they are used for the newest output.
+    .input-group
+        input.form-control(
+            type='text',
+            spellcheck='false',
+            [(ngModel)]='alphabet',
+            (change)='saveAlphabet()',
+        )
+        button.btn.btn-secondary(
+            (click)='resetAlphabet()',
+            [disabled]='alphabet === defaultAlphabet',
+            translate
+        ) Reset
+
+.form-line
+    .header
+        .title(translate) Dim the screen behind the labels
+    toggle(
+        [(ngModel)]='config.store.quickselect.dim',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Show a notification with the copied text
+    toggle(
+        [(ngModel)]='config.store.quickselect.notify',
+        (ngModelChange)='config.save()'
+    )
+
+h4.mt-4.mb-3(translate) What gets a label
+
+.form-line(*ngFor='let pattern of builtin')
+    .header
+        .title {{ pattern.name|translate }}
+        .description.pattern-example {{ pattern.example }}
+    toggle(
+        [ngModel]='isEnabled(pattern)',
+        (ngModelChange)='setEnabled(pattern, $event)'
+    )
+
+h4.mt-4.mb-2(translate) Your own patterns
+
+.text-muted.mb-3(translate) Regular expressions (JavaScript syntax). If the expression has a group in parentheses, the first group is the text that is copied. Expressions that could take very long on a long line are not accepted.
+
+.custom-row.mb-2(*ngFor='let item of custom; let i = index')
+    .d-flex.align-items-center
+        input.form-control.name.me-2(
+            type='text',
+            [placeholder]='"Name"|translate',
+            [(ngModel)]='item.name',
+            (change)='saveCustom()',
+        )
+        input.form-control.me-2(
+            type='text',
+            spellcheck='false',
+            [placeholder]='"Regular expression"|translate',
+            [class.is-invalid]='errors[i]',
+            [(ngModel)]='item.regex',
+            (ngModelChange)='edited()',
+            (change)='saveCustom()',
+        )
+        .form-check.flex-shrink-0.me-2([title]='"Ignore case"|translate')
+            input.form-check-input(
+                type='checkbox',
+                [id]='"quickselect-case-" + i',
+                [(ngModel)]='item.ignoreCase',
+                (ngModelChange)='saveCustom()',
+            )
+            label.form-check-label([for]='"quickselect-case-" + i') Aa
+        toggle.flex-shrink-0.me-2(
+            [(ngModel)]='item.enabled',
+            (ngModelChange)='saveCustom()',
+            [title]='"Enabled"|translate'
+        )
+        button.btn.btn-link.flex-shrink-0((click)='removeCustom(i)', [title]='"Delete"|translate')
+            i.fas.fa-trash
+    .text-danger.small.mt-1(*ngIf='errors[i]') {{ errors[i] }}
+
+button.btn.btn-secondary.mb-4((click)='addCustom()', [disabled]='custom.length >= maxCustom')
+    i.fas.fa-fw.fa-plus
+    span(translate) Add a pattern
+
+h4.mt-2.mb-2(translate) Try it
+
+.text-muted.mb-2(translate) Paste some output here to see what would get a label with the settings above.
+
+textarea.form-control.sample.mb-2(
+    rows='6',
+    spellcheck='false',
+    [(ngModel)]='sample',
+    (ngModelChange)='runTest()',
+)
+
+.text-warning.small.mb-2(*ngIf='resultsNote') {{ resultsNote }}
+.text-muted.mb-4(*ngIf='!results.length', translate) Nothing would get a label.
+.results.mb-4(*ngIf='results.length')
+    table
+        tr(*ngFor='let result of results')
+            td.hint {{ result.label }}
+            td.kind {{ result.pattern }}
+            td.picked {{ result.text }}

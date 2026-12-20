@@ -1,0 +1,64 @@
+// The layer drawn over a terminal while quick select is on. It sits above the canvas of either
+// renderer and takes no mouse events: a click goes to the terminal and ends the mode.
+
+.quickselect-overlay {
+    position: absolute;
+    z-index: 30;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+
+    &.quickselect-dim {
+        background: rgba(0, 0, 0, .45);
+    }
+}
+
+.quickselect-match {
+    position: absolute;
+    box-sizing: border-box;
+    background: rgba(255, 213, 79, .25);
+    border-bottom: 1px solid rgba(255, 213, 79, .9);
+}
+
+.quickselect-label {
+    position: absolute;
+    box-sizing: border-box;
+    padding: 0 1px;
+    border-radius: 2px;
+    background: #ffd54f;
+    color: #1a1a1a;
+    font-weight: bold;
+    white-space: pre;
+    text-align: center;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, .55);
+
+    .quickselect-typed {
+        opacity: .4;
+    }
+}
+
+.quickselect-open {
+    .quickselect-match {
+        background: rgba(79, 195, 247, .25);
+        border-bottom-color: rgba(79, 195, 247, .9);
+    }
+
+    .quickselect-label {
+        background: #4fc3f7;
+    }
+}
+
+.quickselect-status {
+    position: absolute;
+    top: 4px;
+    right: 12px;
+    max-width: 90%;
+    padding: 2px 8px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, .8);
+    color: #eee;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
