@@ -5,7 +5,7 @@
  */
 import { isIP } from 'net'
 import { parseAnsibleIni, parseAnsibleYaml } from './ansible'
-import { HostEntry, ParsedHosts, finish, parsePort } from './hosts'
+import { HostEntry, ParsedHosts, finish, isValidHost, isValidUser, parsePort } from './hosts'
 
 export type HostFileFormat = 'ssh-config'|'ansible-ini'|'ansible-yaml'|'list'
 
@@ -40,7 +40,7 @@ export function parseAddress (text: string): Address|null {
     if (at !== -1) {
         result.user = rest.slice(0, at)
         rest = rest.slice(at + 1)
-        if (!/^[^\s:/@-][^\s:/@]*$/.test(result.user)) {
+        if (!isValidUser(result.user)) {
             return null
         }
     }
@@ -61,7 +61,7 @@ export function parseAddress (text: string): Address|null {
             return null
         }
     }
-    if (!isIP(rest) && !/^[a-z0-9_]([\w.-]*[a-z0-9_])?\.?$/i.test(rest)) {
+    if (!isValidHost(rest)) {
         return null
     }
     result.address = rest
@@ -75,11 +75,15 @@ function isNotAServer (ip: string): boolean {
 
 /**
  * `/etc/hosts` lines (`10.0.0.5 web1 web1.local`) and plain lists, one server per line:
- * an address, a `user@host:port`, with an optional name before or after it.
+ * an address, a `user@host:port`, with an optional one-word name before or after it.
+ *
+ * Further words are not read: a list of "host user password" must not put the password on screen
+ * or into the list of recent profiles.
  */
 export function parseList (text: string): ParsedHosts {
     const hosts: HostEntry[] = []
     const warnings: string[] = []
+    let crowded = 0
     text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
         const tokens = raw.replace(/(^|\s)#.*$/, '').split(/[\s,;]+/).filter(x => x)
         if (!tokens.length) {
@@ -107,13 +111,21 @@ export function parseList (text: string): ParsedHosts {
         if (isHostsLine && isNotAServer(found.address)) {
             return
         }
+        if (!isHostsLine && others.length >= 3) {
+            crowded++
+        }
         hosts.push({
             ...found,
-            name: (isHostsLine ? others[0] : others.join(' ')) || found.address,
-            aliases: isHostsLine ? others.slice(1) : [],
+            name: others[0] || found.address,
+            // Other names of the server in /etc/hosts; whatever cannot be a host name is not one
+            aliases: isHostsLine ? others.slice(1).filter(isValidHost) : [],
             groups: [],
         })
     })
+    if (crowded) {
+        // Said without the words themselves
+        warnings.push(`${crowded} ${crowded === 1 ? 'line has' : 'lines have'} more than a name next to the address; only the first word is used as the name`)
+    }
     return finish(hosts, warnings)
 }
 

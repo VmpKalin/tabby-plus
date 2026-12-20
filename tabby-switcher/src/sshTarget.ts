@@ -32,6 +32,8 @@ export type SSHTargetResolution<P> =
 
 const IMPORTED_NAME_SUFFIX = ' (.ssh/config)'
 const DEFAULT_SSH_PORT = 22
+/** tabby-hosts gives the servers of the host files added in the Servers panel these ids */
+const HOST_FILE_ID_PREFIX = 'hostfile:'
 
 /** The id tabby-electron's importer gives the `Host <alias>` entry of ~/.ssh/config */
 export function opensshConfigProfileId (alias: string): string {
@@ -96,21 +98,7 @@ function looksLikeAddress (parsed: ParsedSSHTarget): boolean {
     return !!parsed.user || parsed.port !== undefined || parsed.host.includes('.') || parsed.host.includes(':') || parsed.host.toLowerCase() === 'localhost'
 }
 
-/**
- * Order: exact profile name, `~/.ssh/config` alias (by the importer's id or its name suffix),
- * the same two ignoring case, a profile whose host (and user/port, if given) equals the
- * target, then quick connect for `[user@]host[:port]`. The user's own profiles win over
- * imported ones within a step.
- */
-export function resolveSSHTarget<P extends SSHProfileLike> (target: string, profiles: readonly P[]): SSHTargetResolution<P> {
-    target = target.trim()
-    if (!target) {
-        return { kind: 'not-found' }
-    }
-
-    const candidates = profiles
-        .filter(x => x.type === 'ssh' && !x.isTemplate)
-        .sort((a, b) => (a.isBuiltin ? 1 : 0) - (b.isBuiltin ? 1 : 0))
+function findProfile<P extends SSHProfileLike> (target: string, parsed: ParsedSSHTarget|null, candidates: readonly P[]): SSHTargetResolution<P>|null {
     const lower = target.toLowerCase()
 
     let profile = candidates.find(x => x.name === target)
@@ -134,17 +122,46 @@ export function resolveSSHTarget<P extends SSHProfileLike> (target: string, prof
         return { kind: 'profile', profile, matchedBy: 'config-alias' }
     }
 
-    const parsed = parseSSHTarget(target)
     if (!parsed) {
-        return { kind: 'not-found' }
+        return null
     }
-
     profile = candidates.find(x =>
         x.options?.host?.toLowerCase() === parsed.host.toLowerCase() &&
         (parsed.user === undefined || x.options.user === parsed.user) &&
         (parsed.port === undefined || (x.options.port ?? DEFAULT_SSH_PORT) === parsed.port))
-    if (profile) {
-        return { kind: 'profile', profile, matchedBy: 'host' }
+    return profile ? { kind: 'profile', profile, matchedBy: 'host' } : null
+}
+
+/**
+ * Order: exact profile name, `~/.ssh/config` alias (by the importer's id or its name suffix),
+ * the same two ignoring case, a profile whose host (and user/port, if given) equals the
+ * target, then quick connect for `[user@]host[:port]`. The user's own profiles win over
+ * imported ones within a step.
+ *
+ * Servers from added host files are only looked at when none of the user's saved profiles and
+ * no `~/.ssh/config` host matched in any of these steps: a file from elsewhere must not take over
+ * a name or an address the user already has, and send the connection its own way.
+ */
+export function resolveSSHTarget<P extends SSHProfileLike> (target: string, profiles: readonly P[]): SSHTargetResolution<P> {
+    target = target.trim()
+    if (!target) {
+        return { kind: 'not-found' }
+    }
+
+    const candidates = profiles
+        .filter(x => x.type === 'ssh' && !x.isTemplate)
+        .sort((a, b) => (a.isBuiltin ? 1 : 0) - (b.isBuiltin ? 1 : 0))
+    const isFromHostFile = (x: P) => !!x.id?.startsWith(HOST_FILE_ID_PREFIX)
+    const parsed = parseSSHTarget(target)
+
+    for (const group of [candidates.filter(x => !isFromHostFile(x)), candidates.filter(isFromHostFile)]) {
+        const found = findProfile(target, parsed, group)
+        if (found) {
+            return found
+        }
+    }
+    if (!parsed) {
+        return { kind: 'not-found' }
     }
 
     if (looksLikeAddress(parsed)) {

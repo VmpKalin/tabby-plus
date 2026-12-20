@@ -1,6 +1,6 @@
 /** Turns the content of a host file into SSH profiles. Pure. */
 import { createHash } from 'crypto'
-import { HostEntry } from './hosts'
+import { HostEntry, isValidHost, isValidUser, plainText } from './hosts'
 
 /** A host file the user added, as kept in the config */
 export interface HostFileSource {
@@ -77,7 +77,11 @@ export function profilesFromHosts (source: HostFileSource, hosts: HostEntry[], p
     const jumpProfile = (value: string): string|undefined => {
         let previous: string|undefined = undefined
         let chain = ''
-        for (const hop of parseJump(value) ?? []) {
+        const hops = parseJump(value) ?? []
+        if (hops.some(hop => !isValidHost(hop.host) || hop.user !== undefined && !isValidUser(hop.user))) {
+            return undefined
+        }
+        for (const hop of hops) {
             chain += `,${hop.user ?? ''}@${hop.host}:${hop.port ?? ''}`
             const id = hostProfileId(source.id, `jump:${chain}`)
             const options: HostProfileOptions = { host: hop.host }
@@ -120,20 +124,26 @@ export function profilesFromHosts (source: HostFileSource, hosts: HostEntry[], p
     return { rows, hidden: [...hidden.values()] }
 }
 
-/** Gives profiles made by the ~/.ssh/config converter ids, names and a group of this file */
+/**
+ * Gives profiles made by the ~/.ssh/config converter ids, names and a group of this file.
+ *
+ * The converter is run in its restricted mode for added files; what a file from elsewhere must
+ * not decide is taken off here once more, so that this does not rest on the caller alone.
+ */
 export function adoptSSHConfigProfiles (source: HostFileSource, profiles: { id: string, name: string, options: any }[], nameSuffix: string): BuiltProfiles {
     const group = sourceLabel(source.path)
     const rows: HostRow[] = []
     const hidden: HostProfile[] = []
     for (const original of profiles) {
         const listed = original.name.endsWith(nameSuffix)
-        const options = { ...original.options }
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { proxyCommand, agentForward, x11, forwardedPorts, ...options } = original.options
         if (options.jumpHost) {
             options.jumpHost = hostProfileId(source.id, options.jumpHost)
         }
         const profile: HostProfile = {
             id: hostProfileId(source.id, original.id),
-            name: listed ? original.name.slice(0, -nameSuffix.length) : original.name,
+            name: plainText(listed ? original.name.slice(0, -nameSuffix.length) : original.name),
             type: 'ssh',
             group,
             icon: HOST_ICON,

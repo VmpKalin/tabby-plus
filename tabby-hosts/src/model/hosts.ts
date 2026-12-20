@@ -1,3 +1,5 @@
+import { isIP } from 'net'
+
 /** What every host file reader produces */
 export interface HostEntry {
     /** Unique within the file */
@@ -28,12 +30,40 @@ export function parsePort (value: string|number|undefined): number|undefined {
     return port >= 1 && port <= 65535 ? port : undefined
 }
 
+/**
+ * Names are shown as they are: without control characters (terminal escapes) and without the
+ * invisible formatting characters that can reorder or hide text
+ */
+export function plainText (value: string): string {
+    return value.replace(/[\p{Cc}\p{Cf}]/gu, '')
+}
+
+/** An IP address or a host name; nothing that could be taken for an option or a path */
+export function isValidHost (value: string): boolean {
+    return isIP(value) !== 0 || /^[a-z0-9_]([\w.-]*[a-z0-9_])?\.?$/i.test(value)
+}
+
+export function isValidUser (value: string): boolean {
+    return /^[^\s:/@-][^\s:/@]*$/.test(value) && plainText(value) === value
+}
+
+/** `\\server\share` or `//server/share`: opening one makes Windows log in to that server */
+export function isNetworkPath (value: string): boolean {
+    return /^[\\/]{2}/.test(value)
+}
+
 /** Makes names unique, so that each server keeps an id of its own, and applies the size limit */
 export function finish (hosts: HostEntry[], warnings: string[]): ParsedHosts {
     const result: HostEntry[] = []
     const names = new Set<string>()
     const seen = new Set<string>()
-    for (const host of hosts) {
+    for (let host of hosts) {
+        host = {
+            ...host,
+            name: plainText(host.name).trim() || host.address,
+            aliases: host.aliases.map(plainText).filter(x => x),
+            groups: host.groups.map(plainText).filter(x => x),
+        }
         const key = JSON.stringify([host.name, host.address, host.port, host.user])
         if (seen.has(key)) {
             continue

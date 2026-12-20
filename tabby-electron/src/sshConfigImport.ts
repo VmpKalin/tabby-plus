@@ -21,6 +21,47 @@ export const SSH_CONFIG_NAME_SUFFIX = ' (.ssh/config)'
 const MAX_INCLUDE_DEPTH = 16
 // A config that includes the same files over and over through globs must not hang the app
 const MAX_INCLUDED_FILES = 2000
+// The same for a file that is not the user's own configuration (see SSHConfigReadOptions.restricted)
+const MAX_RESTRICTED_INCLUDED_FILES = 200
+const MAX_RESTRICTED_INCLUDE_MATCHES = 100
+const MAX_RESTRICTED_TOTAL_LENGTH = 16 * 1024 * 1024
+const MAX_WARNED_HOSTS = 10
+
+export interface SSHConfigReadOptions {
+    /**
+     * For a configuration that came from somewhere else (a file added in the Servers panel), which
+     * must only say where servers are. Nothing in it may start a program, forward the agent, X11
+     * or ports, or reach out to the network while it is read:
+     * `ProxyCommand`, `ForwardAgent`, `ForwardX11` and `Local/Remote/DynamicForward` are dropped and
+     * reported; `Include` takes no `**`, braces, network paths or wildcards in more than two
+     * folders, and at most 100 files per pattern; `IdentityFile` takes no network path.
+     */
+    restricted?: boolean
+}
+
+/** `\\server\share` or `//server/share`: opening one makes Windows log in to that server */
+export function isNetworkPath (value: string): boolean {
+    return /^[\\/]{2}/.test(value)
+}
+
+/** Why a restricted configuration may not include this pattern; null if it may */
+export function restrictedIncludeProblem (pattern: string): string|null {
+    if (isNetworkPath(pattern)) {
+        return 'a network path'
+    }
+    if (pattern.includes('**') || /[{}]/.test(pattern) || /[?*+@!]\(/.test(pattern)) {
+        return 'a pattern with ** or braces'
+    }
+    if (pattern.split(/[\\/]/).filter(x => /[*?[]/.test(x)).length > 2) {
+        return 'wildcards in more than two folders'
+    }
+    return null
+}
+
+/** Names from a file are shown in warnings: no control or invisible formatting characters */
+function plainText (value: string): string {
+    return value.replace(/[\p{Cc}\p{Cf}]/gu, '')
+}
 
 export interface ImportedForwardedPort {
     type: 'Local'|'Remote'|'Dynamic'
@@ -300,10 +341,11 @@ class ConfigReader {
     files: string[] = []
     warnings: string[] = []
     private includedFiles = 0
+    private totalLength = 0
     private hash = crypto.createHash('sha256')
 
-    constructor (private env: SSHConfigEnvironment) {
-        this.hash.update(JSON.stringify([SSH_CONFIG_CONVERTER_VERSION, env.homeDir, env.platform, env.localUser ?? null]))
+    constructor (private env: SSHConfigEnvironment, public readonly restricted = false) {
+        this.hash.update(JSON.stringify([SSH_CONFIG_CONVERTER_VERSION, env.homeDir, env.platform, env.localUser ?? null, restricted]))
     }
 
     /** Identifies everything the result depends on: converter version, environment, file contents */
@@ -319,7 +361,7 @@ class ConfigReader {
             this.warnings.push(`Include cycle: ${file} includes itself, skipped`)
             return
         }
-        if (chain.length > MAX_INCLUDE_DEPTH || ++this.includedFiles > MAX_INCLUDED_FILES) {
+        if (chain.length > MAX_INCLUDE_DEPTH || ++this.includedFiles > (this.restricted ? MAX_RESTRICTED_INCLUDED_FILES : MAX_INCLUDED_FILES)) {
             this.warnings.push(`Too many nested Include directives, ${file} skipped`)
             return
         }
@@ -328,12 +370,20 @@ class ConfigReader {
         if (text === null) {
             return
         }
+        if (this.restricted) {
+            this.totalLength += text.length
+            if (this.totalLength > MAX_RESTRICTED_TOTAL_LENGTH) {
+                this.warnings.push(`The included files are too large together, ${file} skipped`)
+                return
+            }
+        }
         // eslint-disable-next-line @typescript-eslint/init-declarations
         let lines: any[]
         try {
             lines = parse(text)
-        } catch (error) {
-            this.warnings.push(`Could not parse ${file}: ${error.message}`)
+        } catch {
+            // The parser's message can quote the file: only say which file
+            this.warnings.push(`Could not parse ${file}`)
             return
         }
         this.readLines(lines, conditions, [...chain, file])
@@ -350,7 +400,16 @@ class ConfigReader {
             if (param === 'include') {
                 for (const value of valueList(line.value)) {
                     const pattern = resolveIncludePath(value, this.env)
-                    const matches = [...this.env.expandGlob(pattern)].sort()
+                    const problem = this.restricted ? restrictedIncludeProblem(pattern) : null
+                    if (problem) {
+                        this.warnings.push(`An Include with ${problem} is not read from added files`)
+                        continue
+                    }
+                    let matches = [...this.env.expandGlob(pattern)].sort()
+                    if (this.restricted && matches.length > MAX_RESTRICTED_INCLUDE_MATCHES) {
+                        this.warnings.push(`An Include matches ${matches.length} files, only the first ${MAX_RESTRICTED_INCLUDE_MATCHES} are read`)
+                        matches = matches.slice(0, MAX_RESTRICTED_INCLUDE_MATCHES)
+                    }
                     this.hash.update(JSON.stringify([pattern, matches]))
                     if (!matches.length && !this.files.includes(pattern) && !/[*?[]/.test(pattern)) {
                         // watch for the file to appear later
@@ -414,6 +473,8 @@ interface BuildOverrides {
 
 class ProfileBuilder {
     profiles = new Map<string, ImportedSSHProfile>()
+    /** restricted configuration: directive → hosts it was dropped for */
+    private dropped = new Map<string, Set<string>>()
     private building = new Set<string>()
 
     constructor (private reader: ConfigReader, private env: SSHConfigEnvironment) { }
@@ -435,6 +496,11 @@ class ProfileBuilder {
             return values ? valueString(values[0]) : undefined
         }
         const warn = (message: string) => this.reader.warnings.push(`${alias}: ${message}`)
+        const restricted = this.reader.restricted
+        const drop = (directive: string) => {
+            const hosts = this.dropped.get(directive) ?? new Set<string>()
+            this.dropped.set(directive, hosts.add(alias))
+        }
 
         // OpenSSH defaults HostName to the alias; %h in HostName is the alias itself
         const host = expandTokens(first('hostname') ?? alias, { h: alias, n: alias })
@@ -460,13 +526,23 @@ class ProfileBuilder {
             const value = first(param)?.toLowerCase()
             return value === 'yes' ? true : value === 'no' ? false : undefined
         }
-        const x11 = yesNo('forwardx11')
-        if (x11 !== undefined) {
-            options.x11 = x11
-        }
-        const agentForward = yesNo('forwardagent')
-        if (agentForward !== undefined) {
-            options.agentForward = agentForward
+        if (restricted) {
+            // Left at Tabby's defaults (both off); "no" needs no mention
+            for (const [param, directive] of [['forwardx11', 'ForwardX11'], ['forwardagent', 'ForwardAgent']]) {
+                const value = first(param)?.toLowerCase()
+                if (value !== undefined && value !== 'no') {
+                    drop(directive)
+                }
+            }
+        } else {
+            const x11 = yesNo('forwardx11')
+            if (x11 !== undefined) {
+                options.x11 = x11
+            }
+            const agentForward = yesNo('forwardagent')
+            if (agentForward !== undefined) {
+                options.agentForward = agentForward
+            }
         }
 
         const seconds = (param: string): number|undefined => {
@@ -500,6 +576,13 @@ class ProfileBuilder {
             .map(x => valueString(x).replace(/^"(.*)"$/, '$1'))
             .filter(x => x && x.toLowerCase() !== 'none')
             .map(x => expandHome(expandTokens(x, tokens), this.env))
+            .filter(x => {
+                if (restricted && isNetworkPath(x)) {
+                    drop('IdentityFile on a network path')
+                    return false
+                }
+                return true
+            })
         if (identityFiles.length) {
             options.privateKeys = [...new Set(identityFiles)]
         }
@@ -507,6 +590,10 @@ class ProfileBuilder {
         const forwards: ImportedForwardedPort[] = []
         for (const [param, type] of [['localforward', 'Local'], ['remoteforward', 'Remote'], ['dynamicforward', 'Dynamic']] as const) {
             for (const value of computed.get(param) ?? []) {
+                if (restricted) {
+                    drop(`${type}Forward`)
+                    continue
+                }
                 const forward = parseForward(type, valueString(value))
                 if (forward) {
                     forwards.push(forward)
@@ -526,7 +613,12 @@ class ProfileBuilder {
             const proxyParam = [...computed.keys()].find(x => x === 'proxyjump' || x === 'proxycommand')
             const proxyValue = proxyParam ? first(proxyParam)! : ''
             if (proxyParam === 'proxycommand' && proxyValue.toLowerCase() !== 'none') {
-                options.proxyCommand = expandTokens(proxyValue, tokens)
+                if (restricted) {
+                    // It would be run as a local program when the server is opened
+                    drop('ProxyCommand')
+                } else {
+                    options.proxyCommand = expandTokens(proxyValue, tokens)
+                }
             } else if (proxyParam === 'proxyjump') {
                 const hops = parseProxyJump(proxyValue)
                 if (hops === null) {
@@ -566,6 +658,15 @@ class ProfileBuilder {
         return previousId
     }
 
+    /** One warning per dropped directive, naming the hosts; the values are not repeated */
+    reportDropped (): void {
+        for (const [directive, hosts] of this.dropped) {
+            const names = [...hosts].sort().map(plainText)
+            const more = names.length > MAX_WARNED_HOSTS ? ` and ${names.length - MAX_WARNED_HOSTS} more` : ''
+            this.reader.warnings.push(`${directive} is not read from added files: ${names.slice(0, MAX_WARNED_HOSTS).join(', ')}${more}`)
+        }
+    }
+
     /** A profile that is its own jump host (directly or through others) would recurse forever on connect */
     breakJumpCycles (): void {
         for (const profile of this.profiles.values()) {
@@ -595,8 +696,8 @@ export interface ParsedSSHConfigFiles {
 }
 
 /** Step 1: reads `configPath` and everything it includes */
-export function readSSHConfig (configPath: string, env: SSHConfigEnvironment): ParsedSSHConfigFiles {
-    const reader = new ConfigReader(env)
+export function readSSHConfig (configPath: string, env: SSHConfigEnvironment, options: SSHConfigReadOptions = {}): ParsedSSHConfigFiles {
+    const reader = new ConfigReader(env, !!options.restricted)
     reader.readFile(configPath, [], [])
     return { signature: reader.signature, files: reader.files, warnings: reader.warnings, reader }
 }
@@ -621,6 +722,7 @@ export function convertSSHConfig (parsed: ParsedSSHConfigFiles, env: SSHConfigEn
         builder.ensure(sshConfigProfileId(alias), alias + SSH_CONFIG_NAME_SUFFIX, alias, {})
     }
     builder.breakJumpCycles()
+    builder.reportDropped()
 
     const isAliasProfile = (p: ImportedSSHProfile) => p.name.endsWith(SSH_CONFIG_NAME_SUFFIX) ? 0 : 1
     return [...builder.profiles.values()].sort((a, b) =>
@@ -628,8 +730,8 @@ export function convertSSHConfig (parsed: ParsedSSHConfigFiles, env: SSHConfigEn
     )
 }
 
-export function importSSHConfig (configPath: string, env: SSHConfigEnvironment): SSHConfigImportResult {
-    const parsed = readSSHConfig(configPath, env)
+export function importSSHConfig (configPath: string, env: SSHConfigEnvironment, options: SSHConfigReadOptions = {}): SSHConfigImportResult {
+    const parsed = readSSHConfig(configPath, env, options)
     const profiles = convertSSHConfig(parsed, env)
     return { profiles, files: parsed.files, warnings: parsed.warnings }
 }

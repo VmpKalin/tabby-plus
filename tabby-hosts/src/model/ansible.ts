@@ -3,7 +3,16 @@
  * connection variables. Passwords (`ansible_password`, `ansible_become_password`…) are never read.
  */
 import * as yaml from 'js-yaml'
-import { HostEntry, MAX_HOSTS, ParsedHosts, finish, parsePort } from './hosts'
+import { HostEntry, MAX_HOSTS, ParsedHosts, finish, isNetworkPath, isValidHost, isValidUser, parsePort, plainText } from './hosts'
+
+/**
+ * How much one file may make the reader do: expanded names, YAML nodes and group memberships.
+ * Ranges, YAML aliases and nested groups let a small file ask for far more than its size.
+ */
+const WORK_BUDGET = 200000
+/** Longer than any host name; a range is copied once per expanded name */
+const MAX_PATTERN_LENGTH = 255
+const MAX_RANGES = 8
 
 // eslint-disable-next-line @typescript-eslint/no-type-alias
 type Vars = Record<string, unknown>
@@ -28,9 +37,9 @@ function pickVars (vars: unknown): Vars {
     return result
 }
 
-/** web[01:03].example.com → web01…, also [a:c] and [1:9:2]; stops one past the limit */
-export function expandRange (pattern: string): string[] {
-    const match = /\[(\w+):(\w+)(?::(\d+))?\]/.exec(pattern)
+/** web[01:03].example.com → web01…, also [a:c] and [1:9:2]; stops at `limit` names, one past the host limit */
+export function expandRange (pattern: string, limit = MAX_HOSTS + 1, ranges = MAX_RANGES): string[] {
+    const match = pattern.length > MAX_PATTERN_LENGTH || ranges <= 0 ? null : /\[(\w+):(\w+)(?::(\d+))?\]/.exec(pattern)
     if (!match) {
         return [pattern]
     }
@@ -43,9 +52,9 @@ export function expandRange (pattern: string): string[] {
     const start = numeric ? parseInt(from, 10) : from.charCodeAt(0)
     const end = numeric ? parseInt(to, 10) : to.charCodeAt(0)
     const result: string[] = []
-    for (let i = start; i <= end && result.length <= MAX_HOSTS; i += step) {
+    for (let i = start; i <= end && result.length < limit; i += step) {
         const value = numeric ? String(i).padStart(from.length, '0') : String.fromCharCode(i)
-        result.push(...expandRange(pattern.slice(0, match.index) + value + pattern.slice(match.index + whole.length)))
+        result.push(...expandRange(pattern.slice(0, match.index) + value + pattern.slice(match.index + whole.length), limit - result.length, ranges - 1))
     }
     return result
 }
@@ -54,6 +63,25 @@ class Inventory {
     groups = new Map<string, Group>()
     hostVars = new Map<string, Vars>()
     warnings: string[] = []
+    private budget = WORK_BUDGET
+    private invalid = 0
+
+    /** False once the file has asked for too much; said once */
+    spend (amount = 1): boolean {
+        if (this.budget <= 0) {
+            return false
+        }
+        this.budget -= amount
+        if (this.budget <= 0) {
+            this.warnings.push('The file expands to too much (ranges, YAML aliases or nested groups); the rest was not read')
+            return false
+        }
+        return true
+    }
+
+    get exhausted (): boolean {
+        return this.budget <= 0
+    }
 
     group (name: string): Group {
         let group = this.groups.get(name)
@@ -66,7 +94,15 @@ class Inventory {
 
     addHost (groupName: string, pattern: string, vars: Vars): void {
         const group = this.group(groupName)
-        for (const name of expandRange(pattern)) {
+        if (this.exhausted) {
+            return
+        }
+        // Paid for in full before use: a range costs its size even when no name of it is taken
+        const names = expandRange(pattern)
+        if (!this.spend(names.length)) {
+            return
+        }
+        for (const name of names) {
             if (this.hostVars.size > MAX_HOSTS && !this.hostVars.has(name)) {
                 return
             }
@@ -82,19 +118,43 @@ class Inventory {
                 parents.set(child, [...parents.get(child) ?? [], name])
             }
         }
-        const depths = new Map<string, number>()
-        const depth = (name: string, chain: string[] = []): number => {
-            if (name === 'all' || chain.includes(name)) {
-                return 0
+        // Distance from `all`, the longest way; a loop of groups counts as its entrance.
+        // Not recursive: a chain of :children can be as long as the file has lines.
+        const depths = new Map<string, number>([['all', 0]])
+        const depth = (start: string): number => {
+            const known = depths.get(start)
+            if (known !== undefined) {
+                return known
             }
-            let value = depths.get(name)
-            if (value === undefined) {
-                value = 1 + Math.max(0, ...(parents.get(name) ?? []).map(x => depth(x, [...chain, name])))
-                depths.set(name, value)
+            const stack = [start]
+            const open = new Set<string>()
+            while (stack.length) {
+                const name = stack[stack.length - 1]
+                if (depths.has(name)) {
+                    stack.pop()
+                    continue
+                }
+                const above = parents.get(name) ?? []
+                if (!open.has(name)) {
+                    open.add(name)
+                    const pending = above.filter(x => !depths.has(x) && !open.has(x))
+                    if (pending.length) {
+                        for (const parent of pending) {
+                            stack.push(parent)
+                        }
+                        continue
+                    }
+                }
+                depths.set(name, 1 + above.reduce((max, x) => Math.max(max, depths.get(x) ?? 0), 0))
+                open.delete(name)
+                stack.pop()
             }
-            return value
+            return depths.get(start)!
         }
         const memberships = new Map<string, Set<string>>()
+        // Hosts times nested groups; counted apart from reading, so that a file cut short there
+        // still gets the groups of what was read
+        let left = WORK_BUDGET
         for (const [name, group] of this.groups) {
             for (const host of group.hosts) {
                 const set = memberships.get(host) ?? new Set<string>()
@@ -102,9 +162,14 @@ class Inventory {
                 const queue = [name]
                 while (queue.length) {
                     const next = queue.pop()!
-                    if (!set.has(next)) {
+                    if (!set.has(next) && left > 0) {
+                        if (--left === 0) {
+                            this.warnings.push('The groups are nested too far; some servers miss the settings of their groups')
+                        }
                         set.add(next)
-                        queue.push(...parents.get(next) ?? [])
+                        for (const parent of parents.get(next) ?? []) {
+                            queue.push(parent)
+                        }
                     }
                 }
             }
@@ -114,17 +179,25 @@ class Inventory {
         for (const [name, own] of this.hostVars) {
             // Ansible's order: all, then groups from the outermost in, then the host itself
             const groups = [...memberships.get(name) ?? []].sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1))
-            const vars: Vars = Object.assign({}, this.groups.get('all')?.vars, ...groups.map(x => this.groups.get(x)!.vars), own)
+            const vars: Vars = { ...this.groups.get('all')?.vars }
+            for (const group of groups) {
+                Object.assign(vars, this.groups.get(group)!.vars)
+            }
+            Object.assign(vars, own)
             const entry = this.entry(name, vars)
             if (entry) {
                 entry.groups = groups.filter(x => x !== 'all' && x !== 'ungrouped').reverse()
                 hosts.push(entry)
             }
         }
+        if (this.invalid) {
+            this.warnings.push(`${this.invalid} ${this.invalid === 1 ? 'entry has' : 'entries have'} no host name or IP address and ${this.invalid === 1 ? 'was' : 'were'} skipped`)
+        }
         return finish(hosts, this.warnings)
     }
 
     private entry (name: string, vars: Vars): HostEntry|null {
+        const label = plainText(name)
         const get = (...keys: string[]): string|undefined => {
             for (const key of keys) {
                 if (vars[key] !== undefined && vars[key] !== '') {
@@ -132,7 +205,7 @@ class Inventory {
                     if (!value.includes('{{')) {
                         return value
                     }
-                    this.warnings.push(`${name}: ${key} is a template and was ignored`)
+                    this.warnings.push(`${label}: ${key} is a template and was ignored`)
                 }
             }
             return undefined
@@ -140,17 +213,28 @@ class Inventory {
         const connection = get('ansible_connection')
         if (connection && !/^(ssh|smart|paramiko(_ssh)?|ansible\.\S*ssh)$/.test(connection)) {
             if (connection !== 'local') {
-                this.warnings.push(`${name}: reached through "${connection}", not SSH, skipped`)
+                this.warnings.push(`${label}: reached through ${/^[\w.]+$/.test(connection) ? `"${connection}"` : 'another connection type'}, not SSH, skipped`)
             }
             return null
         }
         // "name:port" is allowed in place of ansible_port
         const inline = /^([^:]+):(\d+)$/.exec(name)
+        const given = get('ansible_host', 'ansible_ssh_host')
         const entry: HostEntry = {
             name: inline ? inline[1] : name,
-            address: get('ansible_host', 'ansible_ssh_host') ?? (inline ? inline[1] : name),
+            address: given ?? (inline ? inline[1] : name),
             aliases: [],
             groups: [],
+        }
+        // The same rules as for plain lists: these values end up in the connection
+        if (!isValidHost(entry.address)) {
+            if (given === undefined) {
+                // Not a server's name at all: counted, not repeated
+                this.invalid++
+            } else {
+                this.warnings.push(`${label}: ansible_host is not a host name or an IP address, skipped`)
+            }
+            return null
         }
         const port = parsePort(get('ansible_port', 'ansible_ssh_port') ?? inline?.[2])
         if (port) {
@@ -158,18 +242,26 @@ class Inventory {
         }
         const user = get('ansible_user', 'ansible_ssh_user')
         if (user) {
+            if (!isValidUser(user)) {
+                this.warnings.push(`${label}: ansible_user is not a user name, skipped`)
+                return null
+            }
             entry.user = user
         }
         const key = get('ansible_ssh_private_key_file', 'ansible_private_key_file')
-        if (key) {
+        if (key && isNetworkPath(key)) {
+            this.warnings.push(`${label}: a private key on a network path is not used`)
+        } else if (key) {
             entry.privateKey = key
         }
         const args = [get('ansible_ssh_common_args'), get('ansible_ssh_extra_args')].filter(x => x).join(' ')
         const jump = /(?:^|\s)(?:-J\s*|-o\s*["']?ProxyJump(?:=|\s+))["']?([^\s"']+)/i.exec(args)
-        if (jump) {
+        if (jump && !/^[\w.@:[\]-]+(,[\w.@:[\]-]+)*$/.test(jump[1])) {
+            this.warnings.push(`${label}: the ProxyJump in the SSH arguments is not a list of hosts and was ignored`)
+        } else if (jump) {
             entry.jump = jump[1]
         } else if (/proxycommand/i.test(args)) {
-            this.warnings.push(`${name}: ProxyCommand in the SSH arguments is not read, pick a jump host for the file instead`)
+            this.warnings.push(`${label}: ProxyCommand in the SSH arguments is not read, pick a jump host for the file instead`)
         }
         return entry
     }
@@ -231,7 +323,9 @@ export function parseAnsibleIni (text: string): ParsedHosts {
         } else if (kind === 'vars') {
             const assignment = /^([\w.-]+)\s*=\s*(.*)$/.exec(line)
             if (assignment) {
-                const value = assignment[2].replace(/\s+#.*$/, '').replace(/^(["'])(.*)\1$/, '$2')
+                // A comment starts at " #". (Not /\s+#.*$/: that takes quadratic time on a long run of blanks.)
+                const comment = assignment[2].search(/\s#/)
+                const value = (comment === -1 ? assignment[2] : assignment[2].slice(0, comment).trimEnd()).replace(/^(["'])(.*)\1$/, '$2')
                 Object.assign(inventory.group(section).vars, pickVars({ [assignment[1]]: value }))
             }
         } else {
@@ -265,19 +359,28 @@ export function parseAnsibleYaml (text: string): ParsedHosts {
         return { hosts: [], warnings: [`Not valid YAML${typeof line === 'number' ? ` (line ${line + 1})` : ''}`] }
     }
     const inventory = new Inventory()
+    const size = (value: unknown): number => isMap(value) ? Object.keys(value).length : 0
+    // A YAML alias (*name) makes the same node appear in many places at no cost to the file's
+    // size, so every node is paid for each time it is read
     const visit = (name: string, value: unknown, depth: number): void => {
         const group = inventory.group(name)
-        if (!isMap(value) || depth > 32) {
+        if (!isMap(value) || depth > 32 || !inventory.spend(1 + size(value.vars))) {
             return
         }
         Object.assign(group.vars, pickVars(value.vars))
         if (isMap(value.hosts)) {
             for (const [host, vars] of Object.entries(value.hosts)) {
+                if (!inventory.spend(1 + size(vars))) {
+                    return
+                }
                 inventory.addHost(name, host, pickVars(vars))
             }
         }
         if (isMap(value.children)) {
             for (const [child, content] of Object.entries(value.children)) {
+                if (inventory.exhausted) {
+                    return
+                }
                 group.children.add(child)
                 visit(child, content, depth + 1)
             }

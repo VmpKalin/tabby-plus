@@ -1,9 +1,11 @@
+import { createHash } from 'crypto'
 import * as fs from 'fs/promises'
+import * as fsSync from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { Injectable } from '@angular/core'
 import { ConfigService } from 'tabby-core'
-import { OpenSSHImporter, SSH_CONFIG_NAME_SUFFIX, convertSSHConfig, parseProxyJump, readSSHConfig, sshConfigEnvironment } from 'tabby-electron'
+import { OpenSSHImporter, SSHConfigEnvironment, SSH_CONFIG_NAME_SUFFIX, convertSSHConfig, parseProxyJump, readSSHConfig, sshConfigEnvironment } from 'tabby-electron'
 
 import { HostFileFormat, detectFormat, parseHosts } from '../model/hostFile'
 import { BuiltProfiles, HostFileSource, HostProfile, HostRow, adoptSSHConfigProfiles, applyDefaults, profilesFromHosts, sourceLabel } from '../model/profiles'
@@ -27,6 +29,22 @@ export interface HostSection {
 interface CacheEntry {
     signature: string
     section: HostSection
+}
+
+/**
+ * How an added SSH config and what it includes are read: regular files of a sane size only. A
+ * pipe or a device would block the window, a huge file would be read on every start.
+ */
+const addedFileEnvironment: SSHConfigEnvironment = {
+    ...sshConfigEnvironment,
+    readFile: file => {
+        try {
+            const stat = fsSync.statSync(file)
+            return stat.isFile() && stat.size <= MAX_FILE_SIZE ? fsSync.readFileSync(file, 'utf8') : null
+        } catch {
+            return null
+        }
+    },
 }
 
 export function expandHome (file: string): string {
@@ -99,7 +117,22 @@ export class HostFilesService {
     }
 
     private async getSourceSections (): Promise<HostSection[]> {
-        return Promise.all(this.sources.map(x => this.load(x)))
+        // One file that cannot be read must not take the others with it
+        return Promise.all(this.sources.map(x => this.load(x).catch(() => this.failed(x))))
+    }
+
+    private failed (source: HostFileSource): HostSection {
+        return {
+            id: source.id,
+            label: sourceLabel(source.path),
+            path: source.path,
+            source,
+            format: null,
+            rows: [],
+            hidden: [],
+            warnings: [],
+            error: 'unreadable',
+        }
     }
 
     private async getOpenSSHSection (): Promise<HostSection|null> {
@@ -141,9 +174,11 @@ export class HostFilesService {
         const file = expandHome(source.path)
         const { text, error } = await this.read(file)
         const format = text === null ? null : detectFormat(file, text)
-        const sshConfig = format === 'ssh-config' ? readSSHConfig(file, sshConfigEnvironment) : null
+        // Restricted: an added file says where servers are, it does not get to run or forward anything
+        const sshConfig = format === 'ssh-config' ? readSSHConfig(file, addedFileEnvironment, { restricted: true }) : null
 
-        const signature = JSON.stringify([source, error, sshConfig?.signature ?? text])
+        // A digest, not the text: the file may hold secrets, which should not stay in memory for this
+        const signature = JSON.stringify([source, error, sshConfig?.signature ?? (text === null ? null : createHash('sha256').update(text, 'utf8').digest('hex'))])
         const cached = this.cache.get(source.id)
         if (cached?.signature === signature) {
             return cached.section
@@ -152,7 +187,7 @@ export class HostFilesService {
         let built: BuiltProfiles = { rows: [], hidden: [] }
         let warnings: string[] = []
         if (sshConfig) {
-            built = adoptSSHConfigProfiles(source, convertSSHConfig(sshConfig, sshConfigEnvironment), SSH_CONFIG_NAME_SUFFIX)
+            built = adoptSSHConfigProfiles(source, convertSSHConfig(sshConfig, addedFileEnvironment), SSH_CONFIG_NAME_SUFFIX)
             warnings = [...sshConfig.warnings]
         } else if (format && format !== 'ssh-config') {
             const parsed = parseHosts(format, text!)

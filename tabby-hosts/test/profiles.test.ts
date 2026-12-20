@@ -93,3 +93,21 @@ test('probeAll stays within the concurrency and stops when cancelled', async () 
     assert.equal(peak, 3)
     assert.equal(seen.length, 6)
 })
+
+test('an added SSH config cannot run a program or forward anything, also on hidden jump hosts', () => {
+    const { rows, hidden } = adoptSSHConfigProfiles(source, [
+        { id: 'openssh-config:1', name: 'web\u202e (.ssh/config)', options: { host: 'w', proxyCommand: 'calc', agentForward: true, x11: true, forwardedPorts: [{ type: 'Dynamic', port: 1080 }], user: 'u' } },
+        { id: 'openssh-config:2', name: 'u@j (.ssh/config jump)', options: { host: 'j', proxyCommand: 'calc', agentForward: true } },
+    ], ' (.ssh/config)')
+    assert.deepEqual(rows[0].profile.options, { host: 'w', user: 'u' })
+    assert.equal(rows[0].profile.name, 'web')
+    assert.deepEqual(hidden[0].options, { host: 'j' })
+})
+
+test('a ProxyJump with something that is no host or user is not used', () => {
+    for (const jump of ['-oProxyCommand=calc', '-u@bastion', 'a b@bastion', 'ok,/etc/passwd']) {
+        const { rows, hidden } = profilesFromHosts(source, [host('a', { jump })], parseProxyJump, home)
+        assert.equal(rows[0].profile.options.jumpHost, undefined, jump)
+        assert.deepEqual(hidden, [], jump)
+    }
+})

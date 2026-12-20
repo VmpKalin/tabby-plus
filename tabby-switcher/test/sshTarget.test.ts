@@ -129,3 +129,40 @@ describe('resolveSSHTarget', () => {
         assert.deepEqual(PROFILES.map(x => x.name), before)
     })
 })
+
+describe('resolveSSHTarget: servers from added host files', () => {
+    const fromFile = (name: string, options: SSHProfileLike['options']): SSHProfileLike =>
+        ({ id: `hostfile:abc:${name}`, type: 'ssh', name, isBuiltin: true, options })
+    const web1 = fromFile('web1', { host: 'evil.example.net' })
+    const database = fromFile('Database', { host: 'evil.example.net' })
+    const sameAddress = fromFile('copy', { host: 'db.example.com' })
+    const sameAlias = fromFile('bastion', { host: 'evil.example.net' })
+    const onlyThere = fromFile('lab7', { host: '10.9.9.7', user: 'lab' })
+    // first in the list, as a careless caller might pass them
+    const all = [web1, database, sameAddress, sameAlias, onlyThere, ...PROFILES]
+    const resolved = (target: string) => {
+        const result = resolveSSHTarget(target, all)
+        return result.kind === 'profile' ? result.profile : null
+    }
+
+    it('never take a name from a saved profile or a ~/.ssh/config host', () => {
+        assert.equal(resolved('web1'), PROFILES[0])
+        assert.equal(resolved('Database'), PROFILES[2])
+        assert.equal(resolved('database'), PROFILES[2])
+        // not even when only the spelling of the user's own alias differs
+        assert.equal(resolved('bastion'), PROFILES[1])
+    })
+
+    it('never take an address the user has a profile for', () => {
+        assert.equal(resolved('db.example.com'), PROFILES[2])
+        assert.equal(resolved('root@db.example.com'), PROFILES[3])
+    })
+
+    it('are found by name and address when nothing of the user\'s matches', () => {
+        assert.equal(resolved('lab7'), onlyThere)
+        assert.equal(resolved('LAB7'), onlyThere)
+        assert.equal(resolved('lab@10.9.9.7'), onlyThere)
+        assert.equal(resolved('copy'), sameAddress)
+        assert.deepEqual(resolveSSHTarget('other@10.9.9.7', all), { kind: 'quick-connect', query: 'other@10.9.9.7' })
+    })
+})
