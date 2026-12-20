@@ -5,6 +5,9 @@ import { ConfigService } from './config.service'
 import { PlatformService, BOOTSTRAP_DATA, BootstrapData, HostAppService } from '../api'
 
 const FORK_ANALYTICS_DISABLED = true as boolean
+// Fork: links on the About page lead to this repository, not to upstream's
+const FORK_REPOSITORY = 'https://github.com/VmpKalin/tabby-plus'
+const UPSTREAM_REPOSITORY = 'https://github.com/Eugeny/tabby'
 
 @Injectable({ providedIn: 'root' })
 export class HomeBaseService {
@@ -26,7 +29,15 @@ export class HomeBaseService {
     }
 
     openGitHub (): void {
-        this.platform.openExternal('https://github.com/Eugeny/tabby')
+        this.platform.openExternal(FORK_REPOSITORY)
+    }
+
+    openUpstream (): void {
+        this.platform.openExternal(UPSTREAM_REPOSITORY)
+    }
+
+    openChangelog (): void {
+        this.platform.openExternal(`${FORK_REPOSITORY}/blob/main/CHANGELOG.md`)
     }
 
     openDiscord (): void {
@@ -43,7 +54,7 @@ export class HomeBaseService {
         const plugins = this.bootstrapData.installedPlugins.filter(x => !x.isBuiltin).map(x => x.name)
         body += `Plugins: ${plugins.join(', ') || 'none'}\n`
         body += `Frontend: ${this.config.store.terminal?.frontend}\n\n`
-        this.platform.openExternal(`https://github.com/Eugeny/tabby/issues/new?body=${encodeURIComponent(body)}`)
+        this.platform.openExternal(`${FORK_REPOSITORY}/issues/new?body=${encodeURIComponent(body)}`)
     }
 
     enableAnalytics (): void {

@@ -134,3 +134,6 @@ Removed upstream behaviour: the toast "Could not set up port forward on {host}" 
 | `tabby-ssh` (known hosts, auth, shell, multiplexer, host key dialog, keyboard-interactive panel) | Fixes listed in `docs/SECURITY_REVIEW.md` | Security review |
 | `tabby-ssh/src/index.ts` | Exports `ForwardedPort`, `describeSSHError`, `formatSSHError` | `tabby-tunnels` starts forwards and classifies errors without a tab |
 | `tabby-ssh/src/session/ssh.ts` | Public `refuseChangedHostKey` (default false) honoured in `verifyHostKey()` before authentication; public getter `hostKeyChanged` | A tunnel must refuse a changed key even with verification switched off; tabs are unchanged |
+| `tabby-core/src/services/homeBase.service.ts` | "GitHub" and "Report a problem" open this repository; new `openChangelog()` and `openUpstream()` | Hard-coded upstream URLs |
+| `tabby-settings/src/components/settingsTab.component.pug` | About block: name "Tabby Plus", no update button, no Discord, changelog instead of upstream release notes, "Based on Tabby"; analytics and automatic-update toggles removed | Template literals; both toggles do nothing in the fork |
+| `tabby-core/src/components/{welcomeTab,startPage,titleBar}.component.pug` | Name shown as "Tabby Plus"; analytics toggle removed from the welcome page | Template literals |

@@ -574,3 +574,7 @@ Reason: free in upstream's defaults; `⌘-Shift-Space` is taken by macOS on some
 - **Context:** where logs go. **Choice:** `session-logs` next to the configuration file, not Documents. **Reason:** on Windows 11 Documents is usually synced to OneDrive.
 - **Context:** retention. **Choice:** nothing is deleted unless a limit is set, and then only files carrying the plugin's own header. **Reason:** the user can point the plugin at any folder.
 - **Context:** hotkeys. **Choice:** only quick select has a default (`Ctrl-Shift-G` / `⌘-Shift-G`); everything else is unbound and in the command palette. **Reason:** the free chords are few, and six plugins choosing defaults independently would collide.
+
+## The About page (2026-12-20)
+
+- **Context:** Settings → Application still showed "Tabby", a "Check for updates" button, Tabby's Discord, and links that opened upstream's repository, issue form and release notes. **Choice:** the page names Tabby Plus and links to this repository and its changelog; Discord is gone; one entry "Based on Tabby" links to upstream; the update button is replaced by a sentence saying the build does not update itself. The toggles "Enable analytics" and "Automatic Updates" are removed. **Reason:** fork problems must not land in upstream's tracker or chat, and a button or toggle that does nothing (updates and analytics are switched off in the fork) misleads. Translated sentences that mention Tabby elsewhere ("Thank you for downloading Tabby!", vault texts) are left: changing them loses every translation.

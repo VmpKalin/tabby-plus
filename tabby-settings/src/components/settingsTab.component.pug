@@ -11,26 +11,9 @@
                             .logo-area
                                 .tabby-logo.mt-3
 
-                                h1.tabby-title Tabby
-                                    sup α
+                                h1.tabby-title Tabby Plus
                                 .text-muted {{homeBase.appVersion}}
-
-                                button.btn.btn-secondary.mt-3.mb-2(
-                                    *ngIf='!updateAvailable && hostApp.platform !== Platform.Web',
-                                    (click)='checkForUpdates()',
-                                    [disabled]='checkingForUpdate'
-                                )
-                                    i.fas.fa-sync(
-                                        [class.fa-spin]='checkingForUpdate'
-                                    )
-                                    span(translate) Check for updates
-
-                                button.btn.btn-info.mt-3.mb-2(
-                                    *ngIf='updateAvailable',
-                                    (click)='updater.update()',
-                                )
-                                    i.fas.fa-sync
-                                    span(translate) Update
+                                .text-muted.mt-3.mb-2(translate) This build does not update itself. New versions are published in the GitHub repository.
 
                         .col-12.col-md-6
                             .list-group.list-group-light.mb-5
@@ -40,23 +23,23 @@
                                         div(translate) Report a problem
                                         small.text-muted(translate) Generate a pre-filled GitHub issue
 
-                                button.list-group-item.list-group-item-action.link-card((click)='homeBase.openDiscord()')
-                                    i.fab.fa-fw.fa-discord
-                                    div
-                                        div(translate) Community
-                                        small.text-muted(translate) On Discord
-
                                 button.list-group-item.list-group-item-action.link-card((click)='homeBase.openGitHub()')
                                     i.fab.fa-fw.fa-github
                                     div
                                         div GitHub
                                         small.text-muted(translate) Source code
 
-                                button.list-group-item.list-group-item-action.link-card((click)='showReleaseNotes()')
+                                button.list-group-item.list-group-item-action.link-card((click)='homeBase.openChangelog()')
                                     i.fas.fa-fw.fa-book
                                     div
                                         div(translate) What's new
-                                        small.text-muted(translate) Show release notes
+                                        small.text-muted(translate) Changes compared to Tabby
+
+                                button.list-group-item.list-group-item-action.link-card((click)='homeBase.openUpstream()')
+                                    i.fas.fa-fw.fa-code-branch
+                                    div
+                                        div(translate) Based on Tabby
+                                        small.text-muted(translate) The terminal this application is a fork of
 
 
                     h3(translate) Application settings
@@ -78,21 +61,6 @@
                             .title(translate) Shell integration
                             .description(translate) Allows quickly opening a terminal in the selected folder
                         toggle([ngModel]='isShellIntegrationInstalled', (ngModelChange)='toggleShellIntegration()')
-
-                    .form-line(*ngIf='hostApp.platform !== Platform.Web')
-                        .header
-                            .title(translate) Enable analytics
-                            .description(translate) We're only tracking your Tabby and OS versions.
-                        toggle(
-                            [(ngModel)]='config.store.enableAnalytics',
-                            (ngModelChange)='saveConfiguration(true)',
-                        )
-
-                    .form-line(*ngIf='hostApp.platform !== Platform.Web')
-                        .header
-                            .title(translate) Automatic Updates
-                            .description(translate) Enable automatic installation of updates when they become available.
-                        toggle([(ngModel)]='config.store.enableAutomaticUpdates', (ngModelChange)='saveConfiguration()')
 
                     .form-line(*ngIf='hostApp.platform !== Platform.Web')
                         .header
