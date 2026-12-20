@@ -57,6 +57,8 @@ export class SftpPlusTabComponent extends BaseTabComponent {
     private dragged: { from: Side, entries: FileEntry[] }|null = null
     private refreshTimers = new Map<string, any>()
     private scans = 0
+    /** Bumped to make the folder scans that are running give up */
+    private scanGeneration = 0
     private queueRenderTimer: any = null
 
     constructor (
@@ -75,6 +77,7 @@ export class SftpPlusTabComponent extends BaseTabComponent {
             conflicts: this.conflicts,
             checksum: () => this.checksumMode,
             localHasModes: this.localFs.hasModes,
+            keepExecute: () => this.keepExecutable,
         })
         this.queue = new TransferQueue<FileJob>(engine.run, {
             concurrency: this.concurrency,
@@ -89,6 +92,7 @@ export class SftpPlusTabComponent extends BaseTabComponent {
         this.edits = new LocalEditSessions({
             enqueue: job => this.enqueue([job])[0],
             open: path => this.platform.openPath(path),
+            confirmOpen: name => this.confirmOpen(name),
             localFlavor: this.localFs.flavor,
         })
     }
@@ -104,6 +108,10 @@ export class SftpPlusTabComponent extends BaseTabComponent {
     get checksumMode (): ChecksumMode {
         const mode = this.config.store.sftpPlus?.checksum
         return mode === 'never' || mode === 'always' ? mode : 'resumed'
+    }
+
+    get keepExecutable (): boolean {
+        return !!this.config.store.sftpPlus?.keepExecutable
     }
 
     get connected (): boolean {
@@ -219,6 +227,16 @@ export class SftpPlusTabComponent extends BaseTabComponent {
         this.queue.setConcurrency(value)
     }
 
+    setKeepExecutable (value: boolean): void {
+        this.config.store.sftpPlus.keepExecutable = value
+        this.config.save()
+    }
+
+    /** Makes the folder scans in progress stop; nothing has been queued for them yet */
+    cancelScans (): void {
+        this.scanGeneration++
+    }
+
     onDragStarted (from: Side, entries: FileEntry[]): void {
         this.dragged = { from, entries }
     }
@@ -282,15 +300,23 @@ export class SftpPlusTabComponent extends BaseTabComponent {
         }
         this.scans++
         this.scanning = this.translate.instant('Scanning folders...')
+        const generation = this.scanGeneration
+        const cancelled = (): boolean => generation !== this.scanGeneration
         try {
             const plan = await expandItems(entries, targetDirectory, source, {
                 joinTarget: (directory, name) => joinPath(target.flavor, directory, name),
                 targetName: name => sanitizeName(target.flavor, name),
+                // Windows and (by default) macOS disks hold "File" and "file" as one file
+                foldCase: target.kind === 'local' && (process.platform === 'win32' || process.platform === 'darwin'),
+                isCancelled: cancelled,
                 onProgress: found => {
                     this.scanning = `${this.translate.instant('Scanning folders...')} ${found}`
                 },
             })
             for (const directory of plan.directories) {
+                if (cancelled()) {
+                    return
+                }
                 try {
                     if (!await target.exists(directory)) {
                         await target.mkdir(directory)
@@ -322,7 +348,9 @@ export class SftpPlusTabComponent extends BaseTabComponent {
                 this.scheduleRefresh(target.kind, targetDirectory)
             }
         } catch (error) {
-            this.notifications.error(this.translate.instant(describeError(error, 'list').message))
+            if (!cancelled()) {
+                this.notifications.error(this.translate.instant(describeError(error, 'list').message))
+            }
         } finally {
             if (--this.scans === 0) {
                 this.scanning = ''
@@ -362,6 +390,17 @@ export class SftpPlusTabComponent extends BaseTabComponent {
         return modal.result.catch(() => null)
     }
 
+    private async confirmOpen (name: string): Promise<boolean> {
+        return (await this.platform.showMessageBox({
+            type: 'warning',
+            message: this.translate.instant('Open "{name}" with its default application?', { name }),
+            detail: this.translate.instant('The system may run this file instead of opening it in an editor. It comes from the server: open it only if you trust what it does.'),
+            buttons: [this.translate.instant('Open anyway'), this.translate.instant('Cancel')],
+            defaultId: 1,
+            cancelId: 1,
+        })).response === 0
+    }
+
     private requireRemote (): RemoteApi {
         if (!this.remoteFs) {
             throw new Error('The connection was lost')
@@ -397,6 +436,7 @@ export class SftpPlusTabComponent extends BaseTabComponent {
     }
 
     private cleanup (): void {
+        this.cancelScans()
         this.queue.cancelAll()
         clearTimeout(this.queueRenderTimer)
         for (const timer of this.refreshTimers.values()) {

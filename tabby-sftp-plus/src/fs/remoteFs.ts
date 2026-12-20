@@ -11,6 +11,8 @@ import { PaneFs, mapLimit } from './paneFs'
 const SYMLINK_STAT_CONCURRENCY = 8
 const SYMLINK_STAT_LIMIT = 500
 const PROBE_TIMEOUT = 10000
+/** The probes print a few lines; a login script may add a banner, a hostile server anything */
+const PROBE_OUTPUT_LIMIT = 64 * 1024
 // russh.SFTPFileType.Directory; a const enum, spelled out so that this file needs no russh import
 const NATIVE_TYPE_DIRECTORY = 0
 
@@ -141,6 +143,11 @@ export class RemoteFs implements PaneFs, RemoteApi {
         return { size: file.size, mode: file.mode, isDirectory: file.isDirectory, modified: file.modified.getTime() }
     }
 
+    async isSymlink (path: string): Promise<boolean> {
+        // russh has no lstat. readlink answers only for a link, also for one that leads nowhere
+        return this.sftp.readlink(path).then(() => true, () => false)
+    }
+
     async exec (command: string, onData: (chunk: Uint8Array) => void, signal?: CancelSignal): Promise<void> {
         const channel = await this.ssh.openExecChannel(command)
         await drainExecChannel(channel, onData, signal)
@@ -157,11 +164,20 @@ export class RemoteFs implements PaneFs, RemoteApi {
 
     private async execText (command: string): Promise<string> {
         const chunks: Buffer[] = []
+        let received = 0
         const signal = new CancelSignal()
         // A forced command or a login banner script may never finish
         const timer = setTimeout(() => signal.cancel(), PROBE_TIMEOUT)
         try {
-            await this.exec(command, chunk => chunks.push(Buffer.from(chunk)), signal)
+            await this.exec(command, chunk => {
+                received += chunk.length
+                if (received > PROBE_OUTPUT_LIMIT) {
+                    // Rejects: the caller falls back to what it does without a shell
+                    signal.cancel()
+                    return
+                }
+                chunks.push(Buffer.from(chunk))
+            }, signal)
         } finally {
             clearTimeout(timer)
         }

@@ -7,6 +7,7 @@ import TabbyCoreModule, { CommandProvider, ConfigProvider, HotkeyProvider } from
 
 import { SftpPlusCommandProvider } from './commands'
 import { SftpPlusConfigProvider, SftpPlusHotkeyProvider } from './config'
+import { sweepStaleEditFolders } from './editLocally'
 import { SftpPlusChmodModalComponent } from './components/chmodModal.component'
 import { SftpPlusConflictModalComponent } from './components/conflictModal.component'
 import { SftpPlusDeleteModalComponent } from './components/deleteModal.component'
@@ -36,7 +37,14 @@ import { SftpPlusTabComponent } from './components/sftpPlusTab.component'
         SftpPlusTabComponent,
     ],
 })
-export default class SftpPlusModule { }
+export default class SftpPlusModule {
+    constructor () {
+        // Temp copies of "Edit locally" that a crash or a quit left behind. Not urgent: after start-up
+        setTimeout(() => {
+            sweepStaleEditFolders().catch(() => null)
+        }, 30000)
+    }
+}
 
 export { SftpPlusTabComponent }
 export { SftpPlusCommandProvider }

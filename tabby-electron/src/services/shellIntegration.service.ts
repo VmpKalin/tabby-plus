@@ -78,7 +78,10 @@ export class ShellIntegrationService {
                 wnr.createRegistryKey(wnr.HK.CU, registryKey.path + '\\command')
                 wnr.setRegistryValue(wnr.HK.CU, registryKey.path, '', wnr.REG.SZ, registryKey.value)
                 wnr.setRegistryValue(wnr.HK.CU, registryKey.path, 'Icon', wnr.REG.SZ, exe)
-                wnr.setRegistryValue(wnr.HK.CU, registryKey.path + '\\command', '', wnr.REG.SZ, exe + ' ' + registryKey.command)
+                // Quoted: the install path has a space in it ("Tabby Plus"), and an unquoted command
+                // line lets Windows try "C:\Program Files\Tabby.exe" first.
+                // build/installer.nsh recognises this form (and the old unquoted one) on uninstall.
+                wnr.setRegistryValue(wnr.HK.CU, registryKey.path + '\\command', '', wnr.REG.SZ, `"${exe}" ${registryKey.command}`)
             }
 
             if (wnr.getRegistryKey(wnr.HK.CU, 'Software\\Classes\\Directory\\Background\\shell\\Open Tabby here')) {

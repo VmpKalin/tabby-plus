@@ -12,6 +12,11 @@ export interface ConflictInfo {
     targetModified?: number
     /** Size of a leftover `.part` file from an interrupted transfer, null when there is none */
     partSize: number|null
+    /**
+     * The `.part` was written by a transfer to this very destination earlier in this session.
+     * Any other file of that name is somebody's data until the user says otherwise.
+     */
+    partIsOwn?: boolean
 }
 
 export interface ConflictAnswer {
@@ -34,9 +39,14 @@ export function canResume (info: ConflictInfo): boolean {
 export function availableActions (info: ConflictInfo): ConflictAction[] {
     const resumable = canResume(info)
     if (info.targetSize === null) {
-        // Only a partial file: continue it or start over. A useless one (empty or not
-        // smaller than the source) is silently replaced.
-        return resumable ? ['resume', 'overwrite', 'skip'] : []
+        // Only a partial file: continue it or start over
+        if (resumable) {
+            return ['resume', 'overwrite', 'skip']
+        }
+        // A useless one (empty or not smaller than the source) is silently replaced when an
+        // earlier attempt of this session left it. Otherwise it may be an unrelated file
+        // that merely ends in ".part": ask.
+        return info.partSize !== null && !info.partIsOwn ? ['overwrite', 'skip', 'rename'] : []
     }
     return resumable ? ['resume', 'overwrite', 'skip', 'rename'] : ['overwrite', 'skip', 'rename']
 }

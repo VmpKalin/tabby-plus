@@ -9,7 +9,7 @@ import { Breadcrumb, DRIVES_ROOT, breadcrumbs, invalidNameReason, joinPath, norm
 import { ListSelection } from '../selection'
 import { VisibleRange, scrollTopToReveal, visibleRange } from '../virtualScroll'
 import { ChmodResult, SftpPlusChmodModalComponent } from './chmodModal.component'
-import { SftpPlusDeleteModalComponent } from './deleteModal.component'
+import { SftpPlusDeleteModalComponent, countFolders } from './deleteModal.component'
 
 /** Must match the row height in pane.component.scss */
 export const ROW_HEIGHT = 26
@@ -532,6 +532,8 @@ export class SftpPlusPaneComponent implements OnChanges, AfterViewInit, OnDestro
             const modal = this.ngbModal.open(SftpPlusDeleteModalComponent)
             modal.componentInstance.entries = entries
             modal.componentInstance.fs = fs
+            // The remote pane's title is the host
+            modal.componentInstance.location = fs.kind === 'remote' ? `${this.title}:${this.path}` : this.path
             await modal.result.catch(() => null)
         }
         await this.refresh()
@@ -594,12 +596,21 @@ export class SftpPlusPaneComponent implements OnChanges, AfterViewInit, OnDestro
         const message = entries.length === 1
             ? this.translate.instant('Move "{name}" to the trash?', { name: entries[0].name })
             : this.translate.instant('Move {count} items to the trash?', { count: entries.length })
+        const folders = countFolders(entries)
+        const detail = [
+            `${this.translate.instant('From')} ${this.path}`,
+            entries.slice(0, 12).map(x => x.name).join('\n') + (entries.length > 12 ? '\n...' : ''),
+        ]
+        if (folders) {
+            detail.push(`${this.translate.instant('Folders among the selected items, moved with everything inside them:')} ${folders}`)
+        }
         const answer = await this.platform.showMessageBox({
             type: 'warning',
             message,
-            detail: entries.slice(0, 12).map(x => x.name).join('\n') + (entries.length > 12 ? '\n...' : ''),
+            detail: detail.join('\n\n'),
             buttons: [this.translate.instant('Move to trash'), this.translate.instant('Cancel')],
-            defaultId: 0,
+            // Enter must not delete
+            defaultId: 1,
             cancelId: 1,
         })
         if (answer.response !== 0) {

@@ -6,6 +6,8 @@
     span.summary.text-truncate(*ngIf='scanning')
         i.fas.fa-circle-notch.fa-spin.me-1
         span {{scanning}}
+        button.btn.btn-sm.btn-link.py-0((click)='scanCancelled.emit()', [title]='"Stop scanning; nothing is transferred"|translate')
+            i.fas.fa-times
 
     .total(*ngIf='stats && stats.totalBytes > 0')
         .bar

@@ -47,6 +47,8 @@ export class SftpPlusQueueComponent implements AfterViewInit, OnDestroy {
     /** Shown while a folder is being scanned before its files are queued */
     @Input() scanning = ''
     @Output() concurrencyChange = new EventEmitter<number>()
+    /** The user asked to stop the folder scan */
+    @Output() scanCancelled = new EventEmitter<void>()
     @ViewChild('viewport', { 'static': true }) viewport: ElementRef<HTMLElement>
 
     collapsed = false

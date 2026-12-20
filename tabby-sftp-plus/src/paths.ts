@@ -115,12 +115,21 @@ export function invalidNameReason (flavor: PathFlavor, name: string): string|nul
     return null
 }
 
+/**
+ * True for a name that must never be joined to a directory: it would leave the directory
+ * ("..", separators) or cut the path short (NUL). Names come from the other side of a
+ * transfer, which is not trusted to send only plain names.
+ */
+export function isUnsafeName (name: string): boolean {
+    return !name || name === '.' || name === '..' || /[/\\\0]/.test(name)
+}
+
 /** Makes a remote name usable as a local Windows file name */
 export function sanitizeName (flavor: PathFlavor, name: string): string {
     if (flavor !== 'win32') {
         return name
     }
-    let result = name.replace(/[<>:"\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '')
+    let result = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '')
     if (!result || WINDOWS_RESERVED.test(result)) {
         result = `_${result}`
     }

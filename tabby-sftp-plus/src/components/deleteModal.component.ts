@@ -6,6 +6,11 @@ import { FileEntry } from '../listing'
 
 const LISTED = 12
 
+/** Folders that a delete empties; a link to a folder is removed as the link it is */
+export function countFolders (entries: FileEntry[]): number {
+    return entries.filter(x => x.isDirectory && !x.isSymlink).length
+}
+
 /**
  * Confirms a permanent delete, listing what will go, then shows progress while it runs.
  * @hidden
@@ -16,6 +21,8 @@ const LISTED = 12
 export class SftpPlusDeleteModalComponent {
     @Input() entries: FileEntry[] = []
     @Input() fs: PaneFs
+    /** Where the items are, as the user knows it: "host:/path" on the server, the folder locally */
+    @Input() location = ''
     running = false
     current = ''
     error = ''
@@ -32,8 +39,8 @@ export class SftpPlusDeleteModalComponent {
         return Math.max(0, this.entries.length - LISTED)
     }
 
-    get hasFolders (): boolean {
-        return this.entries.some(x => x.isDirectory && !x.isSymlink)
+    get folderCount (): number {
+        return countFolders(this.entries)
     }
 
     async confirm (): Promise<void> {

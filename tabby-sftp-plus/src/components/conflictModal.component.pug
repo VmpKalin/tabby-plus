@@ -17,6 +17,7 @@
             tr(*ngIf='info.partSize !== null')
                 td(translate) Partial file (.part)
                 td {{partText}}
+    .text-muted.mb-3(*ngIf='info.targetSize === null && !has("resume")', translate) A file with the name of the partial file (.part) is already there and cannot be continued. "Start over" replaces it.
     .text-muted.mb-3(*ngIf='has("resume")', translate) Resume continues the partial file. Only do this if the source has not changed since the transfer was interrupted.
     checkbox(
         *ngIf='remaining > 0',

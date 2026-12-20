@@ -2,6 +2,12 @@
     i.fas.fa-xs.fa-circle.me-2([class.text-success]='connected', [class.text-danger]='!connected')
     strong.me-3 {{sshTab.profile.options.user}}@{{host}}
     span.text-muted.hints(translate) F5 copy · F2 rename · F7 new folder · Del delete · Tab switch pane
+    checkbox.ms-3.keep-executable(
+        [ngModel]='keepExecutable',
+        (ngModelChange)='setKeepExecutable($event)',
+        [text]='"Keep execute permission on downloads"|translate',
+        [title]='"Off: a downloaded file is never executable, whatever the server says"|translate'
+    )
     button.btn.btn-sm.btn-link.ms-auto(*ngIf='!connected && !sshTabClosed', [disabled]='connecting', (click)='reconnect()')
         i.fas.fa-redo.me-1
         span(translate) Reconnect
@@ -54,5 +60,6 @@ sftp-plus-queue(
     [queue]='queue',
     [concurrency]='concurrency',
     [scanning]='scanning',
+    (scanCancelled)='cancelScans()',
     (concurrencyChange)='setConcurrency($event)'
 )

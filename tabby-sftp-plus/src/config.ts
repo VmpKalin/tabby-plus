@@ -10,6 +10,8 @@ export class SftpPlusConfigProvider extends ConfigProvider {
             showHidden: false,
             /** SHA-256 comparison after a transfer: 'never', 'resumed' (only resumed transfers) or 'always' */
             checksum: 'resumed',
+            /** Downloads keep the server's execute permission. Off: a downloaded file is never executable */
+            keepExecutable: false,
         },
         hotkeys: {
             'sftp-plus': [],

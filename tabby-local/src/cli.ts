@@ -52,7 +52,7 @@ export class TerminalCLIHandler extends CLIHandler {
                 this.translate.instant('Run'),
                 this.translate.instant('Cancel'),
             ],
-            defaultId: 0,
+            defaultId: 1,
             cancelId: 1,
         })).response === 1) {
             return

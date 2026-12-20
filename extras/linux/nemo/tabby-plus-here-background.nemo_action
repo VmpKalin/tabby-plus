@@ -2,6 +2,7 @@
 Name=Open Tabby Plus here
 Comment=Open a Tabby Plus terminal in the folder being viewed
 Exec=tabby-plus open %P
+Quote=double
 Icon-Name=tabby-plus
 Selection=none
 Extensions=any;

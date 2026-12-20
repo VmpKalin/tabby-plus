@@ -20,6 +20,12 @@
         font-size: 12px;
         overflow: hidden;
         text-overflow: ellipsis;
+        min-width: 0;
+    }
+
+    .keep-executable {
+        flex: none;
+        font-size: 12px;
     }
 }
 
