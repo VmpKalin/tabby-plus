@@ -30,12 +30,22 @@ export function systemKnownHostsPath (platform: string, env: Record<string, stri
     return '/etc/ssh/ssh_known_hosts'
 }
 
-/** File contents, or null if the file does not exist or is not readable */
-export async function readKnownHostsFile (filePath: string): Promise<string|null> {
+/**
+ * File contents, or null if the file does not exist.
+ *
+ * A file that exists but cannot be read is an error: treating it as "no file" would make every
+ * pinned host look unknown, and a changed key would get the ordinary first-connection prompt.
+ * `tolerateUnreadable` is for the system-wide file only, which is optional and often not ours to read.
+ */
+export async function readKnownHostsFile (filePath: string, options?: { tolerateUnreadable?: boolean }): Promise<string|null> {
     try {
         return await fs.readFile(filePath, 'latin1')
     } catch (error) {
-        if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EISDIR'].includes(error.code)) {
+        const missing = ['ENOENT', 'ENOTDIR']
+        if (options?.tolerateUnreadable) {
+            missing.push('EACCES', 'EPERM', 'EISDIR')
+        }
+        if (missing.includes(error.code)) {
             return null
         }
         throw error

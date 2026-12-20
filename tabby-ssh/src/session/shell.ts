@@ -4,7 +4,7 @@ import { Injector } from '@angular/core'
 import { LogService } from 'tabby-core'
 import { BaseSession, UTF8SplitterMiddleware, InputProcessor } from 'tabby-terminal'
 import { SSHSession } from './ssh'
-import { openShellChannelForProfile } from './shellChannel'
+import { buildInitialDirectoryCommand, openShellChannelForProfile } from './shellChannel'
 import { SSHProfile } from '../api'
 import * as russh from 'russh'
 
@@ -90,8 +90,8 @@ export class SSHShellSession extends BaseSession {
         // Must run after the output subscriptions above are wired, otherwise the
         // command echo and anything the remote prints in response is dropped.
         // Not with tmux: the `cd` would be typed into whatever is running in the attached session
-        if (this.profile.options.cwd && !channelState.usesRemoteCommand) {
-            this.changeInitialDirectory(this.profile.options.cwd)
+        if (this.profile.options.cwd && !channelState.usesRemoteCommand && !this.changeInitialDirectory(this.profile.options.cwd)) {
+            notices.push('The initial directory contains control characters and was not used')
         }
 
         if (notices.length) {
@@ -160,9 +160,14 @@ export class SSHShellSession extends BaseSession {
         this.kill('TERM')
     }
 
-    private changeInitialDirectory (dir: string): void {
-        // The leading space keeps the command out of shell history on shells with HISTCONTROL=ignorespace
-        this.write(Buffer.from(` cd -- '${dir.replace(/'/g, `'\\''`)}'\n`))
+    /** Returns false for a directory that cannot be typed safely; nothing is sent then */
+    private changeInitialDirectory (dir: string): boolean {
+        const command = buildInitialDirectoryCommand(dir)
+        if (command === null) {
+            return false
+        }
+        this.write(Buffer.from(command))
+        return true
     }
 
     supportsWorkingDirectory (): boolean {

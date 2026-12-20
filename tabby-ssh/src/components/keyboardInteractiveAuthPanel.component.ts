@@ -51,7 +51,7 @@ export class KeyboardInteractiveAuthComponent implements OnInit, AfterViewInit {
         this.instruction = this.prompt.instruction ? this.parsePromptText(this.prompt.instruction) : []
         this.hasPasswordPrompt = this.prompt.prompts.some((_p, i) => this.prompt.isAPasswordPrompt(i))
 
-        if (!this.hasPasswordPrompt) {
+        if (!this.hasPasswordPrompt || !this.prompt.allowStoredPassword) {
             return
         }
         // Look the password up for the account that is actually being authenticated:

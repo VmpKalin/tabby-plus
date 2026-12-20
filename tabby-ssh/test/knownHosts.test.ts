@@ -9,10 +9,12 @@ import {
     fingerprintSHA256,
     formatKnownHostsLine,
     keyTypeFromBlob,
+    knownHostKeyTypes,
     knownHostsHostToken,
     lineMatchesHostToken,
     matchWildcard,
     parseKnownHosts,
+    preferKnownHostKeyAlgorithms,
     removeLines,
     textToAppend,
 } from '../src/knownHosts/knownHostsFormat.ts'
@@ -261,6 +263,67 @@ describe('host key check', () => {
     })
 })
 
+describe('host key algorithm order', () => {
+    const types = (text: string, host: string, port: number, legacy: any[] = []) =>
+        knownHostKeyTypes([{ file: FILE, lines: parseKnownHosts(text) }], legacy, host, port)
+    const DEFAULT = ['ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp521', 'rsa-sha2-256', 'rsa-sha2-512', 'ssh-rsa']
+
+    it('lists the key types on record for the host', () => {
+        const text = `example.com ${RSA}\nother.example.com ${KEYONLY}\nexample.com,192.0.2.1 ${ECDSA}\nexample.com ${RSA}\n`
+        assert.deepEqual(types(text, 'Example.com', 22), ['ssh-rsa', 'ecdsa-sha2-nistp256'])
+        assert.deepEqual(types(text, 'other.example.com', 22), ['ssh-ed25519'])
+        assert.deepEqual(types(text, 'unknown.example.com', 22), [])
+        assert.deepEqual(types(text, '', 22), [])
+    })
+
+    it('finds hashed entries', () => {
+        assert.deepEqual(types(HASHED, 'example.com', 22), ['ssh-ed25519'])
+        assert.deepEqual(types(HASHED, '127.0.0.1', 2203), ['ssh-ed25519'])
+        assert.deepEqual(types(HASHED, '127.0.0.1', 22), [])
+    })
+
+    it('does not count revoked keys and certificate authorities', () => {
+        const text = `@revoked example.com ${RSA}\n@cert-authority example.com ${ECDSA}\nexample.com ${KEYONLY}\n`
+        assert.deepEqual(types(text, 'example.com', 22), ['ssh-ed25519'])
+    })
+
+    it('uses the bare host name on another port only when the port has no entry', () => {
+        assert.deepEqual(types(`example.com ${RSA}\n`, 'example.com', 2222), ['ssh-rsa'])
+        assert.deepEqual(types(`example.com ${RSA}\n[example.com]:2222 ${KEYONLY}\n`, 'example.com', 2222), ['ssh-ed25519'])
+        assert.deepEqual(types(`[example.com]:2222 ${KEYONLY}\n`, 'example.com', 22), [])
+    })
+
+    it('includes the legacy store', () => {
+        const legacy = [{ host: 'example.com', port: 2203, type: 'ssh-ed25519', digest: 'x' }]
+        assert.deepEqual(types('', 'example.com', 2203, legacy), ['ssh-ed25519'])
+        assert.deepEqual(types('', 'example.com', 22, legacy), [])
+    })
+
+    it('moves the algorithms of a pinned key type to the front', () => {
+        assert.deepEqual(preferKnownHostKeyAlgorithms(DEFAULT, ['ecdsa-sha2-nistp256']),
+            ['ecdsa-sha2-nistp256', 'ssh-ed25519', 'ecdsa-sha2-nistp521', 'rsa-sha2-256', 'rsa-sha2-512', 'ssh-rsa'])
+    })
+
+    it('maps an RSA key to every RSA signature algorithm, in the configured order', () => {
+        assert.deepEqual(preferKnownHostKeyAlgorithms(DEFAULT, ['ssh-rsa']),
+            ['rsa-sha2-256', 'rsa-sha2-512', 'ssh-rsa', 'ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp521'])
+        // upstream Tabby may have stored the algorithm name instead of the key type
+        assert.deepEqual(preferKnownHostKeyAlgorithms(DEFAULT, ['rsa-sha2-512']),
+            ['rsa-sha2-256', 'rsa-sha2-512', 'ssh-rsa', 'ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp521'])
+    })
+
+    it('keeps the configured order among several pinned types', () => {
+        assert.deepEqual(preferKnownHostKeyAlgorithms(DEFAULT, ['ssh-rsa', 'ssh-ed25519']),
+            ['ssh-ed25519', 'rsa-sha2-256', 'rsa-sha2-512', 'ssh-rsa', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp521'])
+    })
+
+    it('never adds an algorithm the profile does not allow and changes nothing for an unknown host', () => {
+        assert.deepEqual(preferKnownHostKeyAlgorithms(['ssh-ed25519', 'rsa-sha2-512'], ['ecdsa-sha2-nistp256']), ['ssh-ed25519', 'rsa-sha2-512'])
+        assert.deepEqual(preferKnownHostKeyAlgorithms(['ssh-ed25519', 'rsa-sha2-512'], ['ssh-rsa']), ['rsa-sha2-512', 'ssh-ed25519'])
+        assert.deepEqual(preferKnownHostKeyAlgorithms(DEFAULT, []), DEFAULT)
+    })
+})
+
 describe('legacy config store', () => {
     const digest = (key: string) => fingerprintSHA256(blobOf(key)).slice('SHA256:'.length) + '='
     const legacy = [{ host: 'example.com', port: 2203, type: 'ssh-ed25519', digest: digest(KEYONLY) }]
@@ -370,6 +433,32 @@ describe('file store', () => {
         assert.equal(systemKnownHostsPath('darwin', {}), '/etc/ssh/ssh_known_hosts')
         assert.equal(systemKnownHostsPath('win32', { PROGRAMDATA: 'D:\\PD' }), 'D:\\PD\\ssh\\ssh_known_hosts')
         assert.equal(systemKnownHostsPath('win32', {}), 'C:\\ProgramData\\ssh\\ssh_known_hosts')
+    })
+
+    it('a missing file reads as no file', async () => {
+        const dir = tmp()
+        assert.equal(await readKnownHostsFile(path.join(dir, 'known_hosts')), null)
+        fs.writeFileSync(path.join(dir, 'plain-file'), '')
+        // ENOTDIR: a component of the path is not a directory
+        assert.equal(await readKnownHostsFile(path.join(dir, 'plain-file', 'known_hosts')), null)
+    })
+
+    it('a file that exists but cannot be read is an error, not "no file"', async () => {
+        const dir = tmp()
+        // EISDIR
+        await assert.rejects(readKnownHostsFile(dir), (error: any) => error.code === 'EISDIR')
+        assert.equal(await readKnownHostsFile(dir, { tolerateUnreadable: true }), null)
+
+        if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+            const file = path.join(dir, 'known_hosts')
+            fs.writeFileSync(file, `example.com ${KEYONLY}\n`, { mode: 0o000 })
+            try {
+                await assert.rejects(readKnownHostsFile(file), (error: any) => error.code === 'EACCES')
+                assert.equal(await readKnownHostsFile(file, { tolerateUnreadable: true }), null)
+            } finally {
+                fs.chmodSync(file, 0o600)
+            }
+        }
     })
 
     it('creates .ssh and the file with private permissions', async () => {

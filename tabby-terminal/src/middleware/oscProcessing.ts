@@ -246,6 +246,13 @@ export class OSCProcessor extends SessionMiddleware {
             const paramString = oscParams.join(';')
             if (paramString.startsWith('CurrentDir=')) {
                 let reportedCWD = paramString.split('=', 2)[1]
+                // The value is chosen by whatever runs in the terminal and is later used as the
+                // directory of a new tab (an SSH tab types it into the remote shell): a path with
+                // control characters is not one we repeat
+                // eslint-disable-next-line no-control-regex
+                if (/[\x00-\x1f\x7f]/.test(reportedCWD)) {
+                    return true
+                }
                 if (reportedCWD.startsWith('~')) {
                     reportedCWD = os.homedir() + reportedCWD.substring(1)
                 }

@@ -70,3 +70,17 @@ test('failed key resolution releases the early destruction observer', async () =
     await assert.rejects(cache.addSession(current), /profiles unavailable/)
     assert.equal(current.willDestroy$.observers.length, 0)
 })
+
+test('a connection with agent forwarding is not shared with a profile that has it off', async () => {
+    const withForwarding = { ...profile, options: { ...profile.options, agentForward: true } }
+    const cache = create(), current = { ...session(), profile: withForwarding }
+    await cache.addSession(current)
+    assert.equal(await cache.getSession(profile), null)
+    assert.equal(await cache.getSession({ ...profile, options: { ...profile.options, agentForward: false } }), null)
+    assert.equal(await cache.getSession(withForwarding), current)
+
+    const plain = session()
+    await cache.addSession(plain)
+    assert.equal(await cache.getSession(withForwarding), current)
+    assert.equal(await cache.getSession(profile), plain)
+})

@@ -47,6 +47,9 @@ export class SSHMultiplexerService {
 
     private async getMultiplexerKey (profile: SSHProfile) {
         let key = `${profile.options.host}:${profile.options.port}:${profile.options.user}:${profile.options.proxyCommand}:${profile.options.socksProxyHost}:${profile.options.socksProxyPort}:${profile.options.httpProxyHost}:${profile.options.httpProxyPort}`
+        // Agent forwarding is decided by the profile that opened the connection: a profile
+        // with forwarding off must not get a shell on a connection that has it on
+        key += `:${profile.options.agentForward ? 'agent-forward' : ''}`
         if (profile.options.jumpHost) {
             const jumpConnection = (await this.profilesService.getProfiles()).find(x => x.id === profile.options.jumpHost)
             if (!jumpConnection) {

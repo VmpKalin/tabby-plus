@@ -69,7 +69,10 @@
             (click)='acceptOnce()',
             translate
         ) Accept once
+        //- Initial focus: the dialog can open while the user is typing in another tab, and
+        //- Enter or Space must not accept a key
         button.d-block.w-100.btn.btn-secondary(
+            ngbAutofocus,
             (click)='cancel()',
             translate
         ) Cancel
@@ -79,6 +82,7 @@
             translate
         ) Open known hosts settings
         button.d-block.w-100.btn.btn-primary(
+            ngbAutofocus,
             (click)='cancel()',
             translate
         ) Close

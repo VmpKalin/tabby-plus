@@ -8,12 +8,14 @@ import { HostKeyPromptModalComponent, HostKeyPromptResult } from '../components/
 import { HostKeyDecisionCache } from '../knownHosts/decisionCache'
 import {
     HostKeyCheckResult,
+    HostKeyConflictError,
     KnownHostsMarker,
     KnownHostsSource,
     LegacyKnownHost,
     checkHostKey,
     fingerprintSHA256,
     formatKnownHostsLine,
+    knownHostKeyTypes,
     knownHostsHostToken,
     legacyDigestToFingerprint,
     lineMatchesHostToken,
@@ -31,6 +33,11 @@ import {
 
 export interface HostKeyVerdict {
     accepted: boolean
+    /**
+     * Accepted only because verification is switched off, although the key is not the one on
+     * record: the session must not hand over anything stored (saved password, agent forwarding).
+     */
+    changedKeyUnverified: boolean
     /** lines for the terminal, so the reason is visible after the dialog is gone */
     messages: { level: 'info'|'error', text: string }[]
 }
@@ -99,13 +106,21 @@ export class SSHKnownHostsService {
 
     private async loadSources (): Promise<KnownHostsSource[]> {
         const sources: KnownHostsSource[] = []
-        for (const file of [this.userFilePath, this.systemFilePath]) {
-            const text = await readKnownHostsFile(file)
+        const userFile = this.userFilePath
+        for (const file of [userFile, this.systemFilePath]) {
+            // The user's file must be readable if it exists (callers fail closed on the error);
+            // the system-wide one is optional
+            const text = await readKnownHostsFile(file, { tolerateUnreadable: file !== userFile })
             if (text !== null) {
                 sources.push({ file, lines: parseKnownHosts(text) })
             }
         }
         return sources
+    }
+
+    /** Key types on record for host:port, to ask the server for a key of a known type first */
+    async knownKeyTypes (host: string, port: number): Promise<string[]> {
+        return knownHostKeyTypes(await this.loadSources(), this.legacyEntries, host, port)
     }
 
     async check (host: string, port: number, keyBlob: Uint8Array): Promise<HostKeyCheckResult> {
@@ -118,7 +133,7 @@ export class SSHKnownHostsService {
      */
     async verify (host: string, port: number, keyBlob: Uint8Array): Promise<HostKeyVerdict> {
         const strict = !!this.config.store.ssh.verifyHostKeys
-        const verdict: HostKeyVerdict = { accepted: false, messages: [] }
+        const verdict: HostKeyVerdict = { accepted: false, changedKeyUnverified: false, messages: [] }
         const say = (level: 'info'|'error', text: string, params?: Record<string, unknown>) => {
             verdict.messages.push({ level, text: this.translate.instant(text, params) })
         }
@@ -156,6 +171,7 @@ export class SSHKnownHostsService {
                     this.translate.instant(_('Host key of {host} has changed'), { host: endpoint }),
                     this.translate.instant(_('Host key verification is turned off, so the connection was not blocked.')),
                 )
+                verdict.changedKeyUnverified = true
             }
             verdict.accepted = true
             return verdict
@@ -196,11 +212,31 @@ export class SSHKnownHostsService {
         }
 
         const answer = await this.prompt(host, port, keyBlob, check)
+        if (answer === 'save' || answer === 'once') {
+            // The answer is about what the dialog showed. It may have been open for a long time,
+            // and one dialog answers every tab that is connecting to the host: decide on what is
+            // on record now.
+            try {
+                const current = await this.check(host, port, keyBlob)
+                if (current.status === 'changed' || current.status === 'revoked') {
+                    say('error', _('The known hosts changed while the question was open and no longer allow this key. Connection blocked.'))
+                    return verdict
+                }
+            } catch (error) {
+                say('error', _('Could not read the known hosts file: {error}'), { error: error.message })
+                return verdict
+            }
+        }
         if (answer === 'save') {
             try {
                 await this.add(host, port, keyBlob)
                 say('info', _('Host key saved to {file}'), { file: this.userFilePath })
             } catch (error) {
+                if (error instanceof HostKeyConflictError) {
+                    // Recorded with another key between the check above and the write
+                    say('error', _('The known hosts changed while the question was open and no longer allow this key. Connection blocked.'))
+                    return verdict
+                }
                 this.notifications.error(this.translate.instant(_('Could not save the host key')), error.message)
                 this.decisions.remember(host, port, keyBlob, 'accepted')
             }
@@ -224,8 +260,7 @@ export class SSHKnownHostsService {
             return
         }
         if (current.status === 'changed' || current.status === 'revoked') {
-            // verify() never gets here; this guards other callers
-            throw new Error('A different key is already recorded for this host')
+            throw new HostKeyConflictError()
         }
         const line = formatKnownHostsLine(host, port, keyBlob, { hash: !!this.config.store.ssh.hashKnownHosts })
         await appendToKnownHostsFile(file, textToAppend(existing, line))

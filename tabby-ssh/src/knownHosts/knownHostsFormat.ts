@@ -392,6 +392,66 @@ export function checkHostKey (
     return result
 }
 
+/**
+ * Key types on record for host:port (file entries first, then the legacy store), without
+ * duplicates. Revoked keys and certificate authorities are not host keys on record.
+ *
+ * As in {@link checkHostKey}, entries for the bare host name count on a non-default port only
+ * when nothing is recorded for `[host]:port`.
+ */
+export function knownHostKeyTypes (sources: KnownHostsSource[], legacy: LegacyKnownHost[], host: string, port: number): string[] {
+    if (!host.trim()) {
+        return []
+    }
+    const token = knownHostsHostToken(host, port)
+    const plainToken = knownHostsHostToken(host, DEFAULT_PORT)
+    const forToken: string[] = []
+    const forPlainHost: string[] = []
+    for (const source of sources) {
+        for (const line of source.lines) {
+            if (line.kind !== 'entry' || line.marker !== null) {
+                continue
+            }
+            if (lineMatchesHostToken(line, token)) {
+                forToken.push(line.keyType)
+            } else if (token !== plainToken && lineMatchesHostToken(line, plainToken)) {
+                forPlainHost.push(line.keyType)
+            }
+        }
+    }
+    forToken.push(...legacy.filter(x => x.host === host && x.port === port).map(x => x.type))
+    return [...new Set(forToken.length ? forToken : forPlainHost)]
+}
+
+/** An RSA key (`ssh-rsa` in known_hosts) is negotiated under any of these host key algorithm names */
+const RSA_HOST_KEY_ALGORITHMS = ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa']
+
+/**
+ * Puts the host key algorithms of the key types already on record for a host in front, keeping
+ * the relative order otherwise; nothing is added or removed.
+ *
+ * This is what OpenSSH does: a server that has the pinned key then proves that key, even if it
+ * (or someone in the middle) also offers a key of a type that was never pinned and would only
+ * get the milder "new key type" question.
+ */
+export function preferKnownHostKeyAlgorithms (algorithms: readonly string[], knownKeyTypes: readonly string[]): string[] {
+    const known = new Set<string>()
+    for (const keyType of knownKeyTypes) {
+        for (const algorithm of RSA_HOST_KEY_ALGORITHMS.includes(keyType) ? RSA_HOST_KEY_ALGORITHMS : [keyType]) {
+            known.add(algorithm)
+        }
+    }
+    return [...algorithms.filter(x => known.has(x)), ...algorithms.filter(x => !known.has(x))]
+}
+
+/** Thrown instead of recording a key for a host that is on record with another key, or whose key is revoked */
+export class HostKeyConflictError extends Error {
+    constructor () {
+        super('A different key is already recorded for this host')
+        this.name = 'HostKeyConflictError'
+    }
+}
+
 /** Builds a known_hosts line (without terminator) for a key accepted by the user */
 export function formatKnownHostsLine (host: string, port: number, keyBlob: Uint8Array, options?: { hash?: boolean, salt?: Buffer }): string {
     const keyType = keyTypeFromBlob(keyBlob)

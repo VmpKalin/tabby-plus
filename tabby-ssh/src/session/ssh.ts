@@ -11,6 +11,7 @@ import { Socket } from 'net'
 import { Subject, Observable, merge } from 'rxjs'
 import { PasswordStorageService } from '../services/passwordStorage.service'
 import { SSHKnownHostsService } from '../services/sshKnownHosts.service'
+import { preferKnownHostKeyAlgorithms } from '../knownHosts/knownHostsFormat'
 import { SFTPSession } from './sftp'
 import { SSHAlgorithmType, SSHProfile, AutoPrivateKeyLocator, PortForwardType, ForwardedPortConfig } from '../api'
 import { ForwardedPort } from './forwards'
@@ -18,7 +19,7 @@ import { X11Socket } from './x11'
 import { supportedAlgorithms } from '../algorithms'
 import { requestShellPTY, SSHShellChannelOptions } from './shellChannel'
 import * as russh from 'russh'
-import { selectNextAuthMethod, updateAuthPlanAfterFailure } from './authMethodSelection'
+import { passwordToRememberAfterFailure, selectNextAuthMethod, updateAuthPlanAfterFailure, withoutStoredSecrets } from './authMethodSelection'
 import { bridgeSocketToChannel, BridgeStats } from './socketChannel'
 import { SSHConnectionError, describeSSHError, formatSSHError, tagSSHError } from './errors'
 import { ConnectDeadline, DEFAULT_CONNECT_TIMEOUT_MS } from './connectTimeout'
@@ -97,6 +98,8 @@ export class KeyboardInteractivePrompt {
     username: string|null = null
     /** The profile being authenticated: differs from the tab's profile for a jump host */
     profile: SSHProfile|null = null
+    /** False when the UI must not fill in the stored password (see SSHSession.hostKeyChangedUnverified) */
+    allowStoredPassword = true
 
     private _resolve: (value: string[]) => void
     private _reject: (reason: any) => void
@@ -166,6 +169,14 @@ export class SSHSession {
     private forwardsChanged = new Subject<void>()
     private restorableForwards: RestorableForward[] = []
     private hostKeyRejected = false
+    /**
+     * The server's key is not the one on record and the connection went on only because host key
+     * verification is switched off. Nothing stored is handed to such a server: no saved password,
+     * no agent forwarding. The user can still type a password.
+     */
+    private hostKeyChangedUnverified = false
+    /** A shell of this connection asked for X11 forwarding, so the server may open X11 channels */
+    private x11Requested = false
     private authCancelled = false
     private triedAuthMethods: string[] = []
     private serverAuthMethods: string[] = []
@@ -439,6 +450,19 @@ export class SSHSession {
             context: { ...errorContext, stage: 'connect', timeoutSeconds: deadline.seconds },
         })
         this.hostKeyRejected = false
+        this.hostKeyChangedUnverified = false
+
+        let hostKeyAlgorithms = this.profile.options.algorithms[SSHAlgorithmType.HOSTKEY].filter(x => supportedAlgorithms[SSHAlgorithmType.HOSTKEY].includes(x))
+        try {
+            // Like OpenSSH: ask for a key of a type that is already on record for this host first,
+            // so that a known host is checked against its known key
+            hostKeyAlgorithms = preferKnownHostKeyAlgorithms(hostKeyAlgorithms, await this.knownHosts.knownKeyTypes(
+                (this.profile.options.host || '').trim(),
+                this.profile.options.port ?? 22,
+            ))
+        } catch {
+            // The known hosts file cannot be read: verifyHostKey() reports that and decides
+        }
 
         try {
             // eslint-disable-next-line @typescript-eslint/init-declarations
@@ -501,7 +525,7 @@ export class SSHSession {
                         ciphers: this.profile.options.algorithms[SSHAlgorithmType.CIPHER].filter(x => supportedAlgorithms[SSHAlgorithmType.CIPHER].includes(x)),
                         kex: this.profile.options.algorithms[SSHAlgorithmType.KEX].filter(x => supportedAlgorithms[SSHAlgorithmType.KEX].includes(x)),
                         mac: this.profile.options.algorithms[SSHAlgorithmType.HMAC].filter(x => supportedAlgorithms[SSHAlgorithmType.HMAC].includes(x)),
-                        key: this.profile.options.algorithms[SSHAlgorithmType.HOSTKEY].filter(x => supportedAlgorithms[SSHAlgorithmType.HOSTKEY].includes(x)),
+                        key: hostKeyAlgorithms,
                         compression: this.profile.options.algorithms[SSHAlgorithmType.COMPRESSION].filter(x => supportedAlgorithms[SSHAlgorithmType.COMPRESSION].includes(x)),
                     },
                     keepaliveIntervalSeconds: this.profile.options.keepaliveInterval ? Math.round(this.profile.options.keepaliveInterval / 1000) : undefined,
@@ -658,6 +682,13 @@ export class SSHSession {
 
             const channel = await this.ssh.activateChannel(event.channel)
 
+            if (!this.x11Requested) {
+                // Would hand the server a connection to the local X server nobody asked for
+                this.logger.warn('Rejecting unsolicited X11 channel: X11 forwarding was not requested')
+                await channel.close()
+                return
+            }
+
             const socket = new X11Socket()
             try {
                 const x11Stream = await socket.connect(displaySpec)
@@ -683,7 +714,7 @@ export class SSHSession {
 
             const channel = await this.ssh.activateChannel(newChannel)
 
-            if (!this.profile.options.agentForward) {
+            if (!this.profile.options.agentForward || this.hostKeyChangedUnverified) {
                 this.logger.warn('Rejecting unsolicited agent channel: agent forwarding is disabled')
                 await channel.close()
                 return
@@ -716,6 +747,7 @@ export class SSHSession {
         for (const message of verdict.messages) {
             this.emitServiceMessage(message.level === 'error' ? colors.black.bgRed(' ! ') + ' ' + colors.red(message.text) : message.text)
         }
+        this.hostKeyChangedUnverified = verdict.accepted && verdict.changedKeyUnverified
         return verdict.accepted
     }
 
@@ -754,6 +786,7 @@ export class SSHSession {
     // eslint-disable-next-line max-statements
     private async _handleAuth (): Promise<russh.AuthenticatedSSHClient|null> {
         this.activePrivateKey = null
+        this.savedPassword = undefined
         this.authCancelled = false
         this.triedAuthMethods = []
         this.serverAuthMethods = []
@@ -771,7 +804,11 @@ export class SSHSession {
             return noneResult
         }
 
-        let remainingMethods = [...this.allAuthMethods]
+        const storedSecretsAllowed = !this.hostKeyChangedUnverified
+        if (!storedSecretsAllowed) {
+            this.emitServiceMessage(colors.black.bgRed(' ! ') + ' ' + colors.red(this.translate.instant(_('The host key has changed: saved passwords and agent forwarding are not used for this connection.'))))
+        }
+        let remainingMethods = storedSecretsAllowed ? [...this.allAuthMethods] : withoutStoredSecrets(this.allAuthMethods)
         let methodsLeft = noneResult.remainingMethods
         this.serverAuthMethods = methodsLeft
 
@@ -826,7 +863,7 @@ export class SSHSession {
                 modal.componentInstance.prompt = `Password for ${this.authUsername}@${this.profile.options.host}`
                 modal.componentInstance.password = true
                 modal.componentInstance.showRememberCheckbox = true
-                const prefilledPassword = await this.passwordStorage.loadPassword(this.profile, this.authUsername)
+                const prefilledPassword = storedSecretsAllowed ? await this.passwordStorage.loadPassword(this.profile, this.authUsername) : null
                 if (prefilledPassword != null) {
                     modal.componentInstance.value = prefilledPassword
                 }
@@ -842,12 +879,15 @@ export class SSHSession {
                         if (result instanceof russh.AuthenticatedSSHClient) {
                             return result
                         }
+                        this.savedPassword = passwordToRememberAfterFailure(this.savedPassword, result)
                         updateAuthPlan(result)
                     } else {
                         this.authCancelled = true
                         continue
                     }
                 } catch {
+                    // The attempt did not complete: nothing says this password is right
+                    this.savedPassword = undefined
                     continue
                 }
             }
@@ -874,7 +914,7 @@ export class SSHSession {
             if (method.type === 'keyboard-interactive') {
                 tried()
                 let state: russh.AuthenticatedSSHClient|russh.KeyboardInteractiveAuthenticationState = await this.ssh.startKeyboardInteractiveAuthentication(this.authUsername)
-                let savedPasswordUsable = method.savedPassword != null
+                let savedPasswordUsable = storedSecretsAllowed && method.savedPassword != null
                 // True while the last answer sent was the stored password and the server has not moved on
                 let savedPasswordSent = false
 
@@ -883,6 +923,7 @@ export class SSHSession {
                         if (savedPasswordSent) {
                             forgetRejectedPassword(state)
                         }
+                        this.savedPassword = passwordToRememberAfterFailure(this.savedPassword, state)
                         updateAuthPlan(state)
                         break
                     }
@@ -900,6 +941,7 @@ export class SSHSession {
                         )
                         prompt.username = this.authUsername
                         prompt.profile = this.profile
+                        prompt.allowStoredPassword = storedSecretsAllowed
 
                         const passwordOnly = canAnswerRoundWithSavedPassword(prompts)
                         if (savedPasswordSent && passwordOnly) {
@@ -942,9 +984,11 @@ export class SSHSession {
 
                             const passwordIndex = prompt.prompts.findIndex((_p, i) => prompt.isAPasswordPrompt(i))
                             // eslint-disable-next-line max-depth
-                            if (prompt.remember && passwordIndex >= 0 && responses[passwordIndex]) {
+                            if (passwordIndex >= 0) {
                                 // Stored after authentication succeeded, under the resolved user name.
-                                this.savedPassword = responses[passwordIndex]
+                                // A password asked for again replaces the earlier answer, also when
+                                // "remember" is no longer ticked: the earlier one was not accepted.
+                                this.savedPassword = prompt.remember && responses[passwordIndex] ? responses[passwordIndex] : undefined
                             }
                         }
                     }
@@ -1159,6 +1203,7 @@ export class SSHSession {
         const ch = await this.ssh.activateChannel(await this.ssh.openSessionChannel())
         await requestShellPTY(ch, options)
         if (options.x11) {
+            this.x11Requested = true
             await ch.requestX11Forwarding({
                 singleConnection: false,
                 authProtocol: 'MIT-MAGIC-COOKIE-1',
@@ -1166,7 +1211,7 @@ export class SSHSession {
                 screenNumber: 0,
             })
         }
-        if (this.profile.options.agentForward) {
+        if (this.profile.options.agentForward && !this.hostKeyChangedUnverified) {
             await ch.requestAgentForwarding()
         }
         if (options.remoteCommand) {

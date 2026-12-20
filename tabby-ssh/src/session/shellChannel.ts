@@ -57,6 +57,24 @@ export function quotePosixShellArg (arg: string): string {
 }
 
 /**
+ * The line typed into a freshly opened remote shell to start in `dir`, or `null` for a directory
+ * that must not be typed.
+ *
+ * The directory can come from the remote side (an OSC 1337 CurrentDir report of an earlier tab).
+ * Quoting covers the shell's own syntax, but the line goes through the remote terminal first,
+ * where a control character acts before the shell sees it (^C drops the line, a newline ends
+ * it), so what follows would run as a command of its own.
+ */
+export function buildInitialDirectoryCommand (dir: unknown): string | null {
+    // eslint-disable-next-line no-control-regex
+    if (typeof dir !== 'string' || !dir || /[\x00-\x1f\x7f]/.test(dir)) {
+        return null
+    }
+    // The leading space keeps the command out of shell history on shells with HISTCONTROL=ignorespace
+    return ` cd -- ${quotePosixShellArg(dir)}\n`
+}
+
+/**
  * Turns the profile's `tmuxSession` value into the name tmux will really use.
  *
  * - `null`/`undefined`/non-strings: tmux is off, returns `null`

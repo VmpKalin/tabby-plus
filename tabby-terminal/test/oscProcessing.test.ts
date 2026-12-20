@@ -209,3 +209,28 @@ describe('OSCProcessor OSC 99 (kitty) notifications', () => {
         assert.equal(t.notifications[1].body.length, 8 * 1024)
     })
 })
+
+describe('OSCProcessor OSC 1337 CurrentDir', () => {
+    function reports (...chunks: string[]): string[] {
+        const t = setup()
+        const dirs: string[] = []
+        t.processor.cwdReported$.subscribe(x => dirs.push(x))
+        t.feed(...chunks)
+        return dirs
+    }
+
+    it('reports a plain directory', () => {
+        assert.deepEqual(reports('\x1b]1337;CurrentDir=/srv/my app\x07'), ['/srv/my app'])
+    })
+
+    it('ignores a directory with control characters', () => {
+        // A new SSH tab types the directory into the remote shell: ^C or a newline would end the `cd` line
+        for (const dir of ['/tmp/x\x03id', '/tmp/x\nid', '/tmp/x\rid', '/tmp/\x00', '/tmp/\x7f', '\x15/tmp']) {
+            assert.deepEqual(reports(`\x1b]1337;CurrentDir=${dir}\x07`), [], JSON.stringify(dir))
+        }
+    })
+
+    it('keeps the last good report when a bad one follows', () => {
+        assert.deepEqual(reports('\x1b]1337;CurrentDir=/good\x07', '\x1b]1337;CurrentDir=/bad\x03\x1b\\'), ['/good'])
+    })
+})

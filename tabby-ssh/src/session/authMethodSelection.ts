@@ -44,3 +44,41 @@ export function updateAuthPlanAfterFailure<T> (
         allowedMethods: updatedAllowedMethods,
     }
 }
+
+/**
+ * The plan for a session that must not send anything stored (its host key differs from the one
+ * on record and was let through only because verification is off): stored passwords are dropped,
+ * so the password can only come from a prompt the user answers.
+ */
+export function withoutStoredSecrets<T extends { type: string, savedPassword?: string }> (methods: readonly T[]): T[] {
+    const result: T[] = []
+    let plainKeyboardInteractive = false
+    for (const method of methods) {
+        if (method.type === 'saved-password') {
+            continue
+        }
+        if (method.type === 'keyboard-interactive') {
+            // The variants differ only in the stored password: one prompted attempt is left
+            if (plainKeyboardInteractive) {
+                continue
+            }
+            plainKeyboardInteractive = true
+            const copy = { ...method }
+            delete copy.savedPassword
+            result.push(copy)
+            continue
+        }
+        result.push(method)
+    }
+    return result
+}
+
+/**
+ * What is left of a password the user asked to remember once the server has answered the
+ * attempt it was sent in with a failure. Only a partial success (the password was right, the
+ * server wants another factor) keeps it; a rejected password must not be stored when a later
+ * method gets the user in.
+ */
+export function passwordToRememberAfterFailure (password: string|undefined, failure: Partial<AuthenticationFailure>): string|undefined {
+    return failure.partialSuccess ? password : undefined
+}

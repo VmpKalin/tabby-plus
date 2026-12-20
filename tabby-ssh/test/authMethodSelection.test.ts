@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { selectNextAuthMethod, updateAuthPlanAfterFailure } from '../src/session/authMethodSelection.ts'
+import { passwordToRememberAfterFailure, selectNextAuthMethod, updateAuthPlanAfterFailure, withoutStoredSecrets } from '../src/session/authMethodSelection.ts'
 
 interface Method {
     type: 'keyboard-interactive'|'password'|'publickey'
@@ -104,4 +104,41 @@ test('tries everything when the server advertises no methods at all', () => {
     )
 
     assert.equal(method?.type, 'publickey')
+})
+
+test('a plan without stored secrets has no saved password in it and prompts once', () => {
+    const methods = [
+        { type: 'none' },
+        { type: 'agent' },
+        { type: 'publickey' },
+        { type: 'saved-password', password: 'stored' },
+        { type: 'keyboard-interactive', savedPassword: 'stored' },
+        { type: 'keyboard-interactive' },
+        { type: 'saved-password', password: 'from-keychain' },
+        { type: 'prompt-password' },
+        { type: 'hostbased' },
+    ]
+    const before = JSON.stringify(methods)
+    const plan = withoutStoredSecrets(methods)
+    assert.deepEqual(plan, [
+        { type: 'none' },
+        { type: 'agent' },
+        { type: 'publickey' },
+        { type: 'keyboard-interactive' },
+        { type: 'prompt-password' },
+        { type: 'hostbased' },
+    ])
+    assert.ok(!JSON.stringify(plan).includes('stored') && !JSON.stringify(plan).includes('from-keychain'))
+    assert.equal(JSON.stringify(methods), before, 'the session plan itself is not modified')
+})
+
+test('a keyboard-interactive method that only exists with a stored password is kept without it', () => {
+    assert.deepEqual(withoutStoredSecrets([{ type: 'keyboard-interactive', savedPassword: 'stored' }]), [{ type: 'keyboard-interactive' }])
+})
+
+test('a rejected password is not kept for saving, an accepted first factor is', () => {
+    assert.equal(passwordToRememberAfterFailure('typed', { partialSuccess: false }), undefined)
+    assert.equal(passwordToRememberAfterFailure('typed', {}), undefined)
+    assert.equal(passwordToRememberAfterFailure('typed', { partialSuccess: true }), 'typed')
+    assert.equal(passwordToRememberAfterFailure(undefined, { partialSuccess: true }), undefined)
 })
