@@ -1,0 +1,23 @@
+.snippet {
+    max-height: 18em;
+    overflow: auto;
+    padding: 0.75em 1em;
+    margin: 0;
+    font-size: 0.8em;
+    white-space: pre;
+    user-select: text;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.number {
+    width: 7em;
+    flex: none;
+}
+
+.terminal-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

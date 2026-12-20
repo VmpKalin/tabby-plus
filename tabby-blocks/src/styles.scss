@@ -1,0 +1,41 @@
+// Overlays drawn by xterm's decoration layer on the prompt line of a command block.
+// pointer-events: none keeps selection and clicks going to the terminal underneath.
+
+.xterm .xterm-decoration.tabby-blocks-mark {
+    pointer-events: none;
+    box-sizing: border-box;
+    border-left: 2px solid transparent;
+    opacity: 0.85;
+
+    &[data-status='idle'] {
+        opacity: 0.35;
+    }
+
+    &.tabby-blocks-selected {
+        border-left-width: 4px;
+        opacity: 1;
+        background: rgba(127, 140, 152, 0.25);
+    }
+
+    &.tabby-blocks-hidden {
+        visibility: hidden;
+    }
+}
+
+.xterm .xterm-decoration.tabby-blocks-duration {
+    pointer-events: none;
+    box-sizing: border-box;
+    overflow: hidden;
+    white-space: nowrap;
+    text-align: right;
+    font-size: 0.8em;
+    padding: 0 0.4em;
+    border-radius: 3px;
+    color: #fff;
+    background: rgba(40, 44, 52, 0.6);
+    opacity: 0.75;
+
+    &[data-status='failure'] {
+        background: rgba(160, 40, 36, 0.7);
+    }
+}

@@ -1,0 +1,124 @@
+h3.mb-3(translate) Command blocks
+
+.text-muted.mb-3(translate) With shell integration, Tabby knows where each command starts and ends: you can jump between commands, copy the output of one command, see exit statuses and durations, and be told when a long command finishes in a tab you are not looking at. Without it, nothing here does anything - prompts are never guessed.
+
+h4.mt-4.mb-3(translate) Shell integration
+
+.mb-2(translate) Nothing is installed for you. Copy the snippet for your shell into its start-up file, at the end, and open a new tab. On a server, put it into the start-up file on the server - it works over SSH the same way.
+
+.d-flex.align-items-center.mb-2
+    .btn-group
+        button.btn.btn-secondary(
+            *ngFor='let item of shells',
+            [class.active]='shell === item',
+            (click)='shell = item'
+        ) {{ item.name }}
+    code.ms-3.me-auto {{ shell.file }}
+    button.btn.btn-primary.flex-shrink-0((click)='copySnippet()')
+        i.fas.fa-fw.fa-copy
+        span(translate) Copy
+
+pre.snippet {{ snippet }}
+.text-muted.mt-2 {{ shell.note|translate }}
+.text-muted.mt-2(translate) The snippet only marks prompts and sends the exit status of each command. It evaluates nothing and keeps your existing prompt and hooks. Shells and prompt themes that already send OSC 133 marks (fish 4, Powerlevel10k and oh-my-posh with shell integration on) work without it.
+.text-muted.mt-2(translate) tmux does not pass these marks on by default. With "set -g allow-passthrough on" (tmux 3.3 or newer) the snippet sends them through tmux: notifications and timing work, jumping and copying do not, because tmux draws the screen itself.
+
+h4.mt-4.mb-3.d-flex.align-items-center
+    span.me-auto(translate) Open terminals
+    button.btn.btn-sm.btn-secondary((click)='refreshTerminals()')
+        i.fas.fa-fw.fa-sync
+        span(translate) Refresh
+
+.text-muted(*ngIf='!terminals.length', translate) No terminal is open.
+.list-group.mb-3(*ngIf='terminals.length')
+    .list-group-item.d-flex.align-items-center(*ngFor='let terminal of terminals')
+        .terminal-title.me-auto {{ terminal.title }}
+        .badge.text-bg-success.flex-shrink-0(*ngIf='terminal.detected', translate) Shell integration detected
+        .badge.text-bg-secondary.flex-shrink-0(*ngIf='!terminal.detected', translate) Not detected
+
+h4.mt-4.mb-3(translate) Marks
+
+.form-line
+    .header
+        .title(translate) Mark at the prompt line
+        .description(translate) A thin mark left of each command: green if it succeeded, red if it failed, yellow while it runs
+    toggle([(ngModel)]='config.store.blocks.gutterMarks', (ngModelChange)='save()')
+
+.form-line
+    .header
+        .title(translate) Marks next to the scrollbar
+        .description(translate) Shows where commands are in the scrollback
+    select.form-control([(ngModel)]='config.store.blocks.rulerMarks', (ngModelChange)='save()')
+        option(value='off', translate) Off
+        option(value='failures', translate) Failed commands
+        option(value='all', translate) All commands
+
+.form-line
+    .header
+        .title(translate) Show how long a command took
+        .description(translate) At the right edge of its prompt line
+    toggle([(ngModel)]='config.store.blocks.showDuration', (ngModelChange)='save()')
+
+.form-line(*ngIf='config.store.blocks.showDuration')
+    .header
+        .title(translate) Only for commands that ran at least
+        .description(translate) Seconds
+    input.form-control.number(
+        type='number',
+        min='0',
+        [(ngModel)]='config.store.blocks.durationThreshold',
+        (ngModelChange)='save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Commands remembered per terminal
+        .description(translate) Older ones lose their marks; they also go when their lines leave the scrollback
+    input.form-control.number(
+        type='number',
+        min='10',
+        max='1000',
+        [(ngModel)]='config.store.blocks.maxBlocks',
+        (ngModelChange)='save()'
+    )
+
+h4.mt-4.mb-3(translate) Notifications
+
+.form-line
+    .header
+        .title(translate) Notify when a long command finishes
+        .description(translate) A desktop notification and a mark on the tab, when the tab is not the active one or the window is not focused. Clicking it shows the tab.
+    select.form-control([(ngModel)]='config.store.blocks.notify', (ngModelChange)='save()')
+        option(value='off', translate) Off
+        option(value='failures', translate) Only failed commands
+        option(value='all', translate) All commands
+
+.form-line(*ngIf='config.store.blocks.notify !== "off"')
+    .header
+        .title(translate) Only for commands that ran at least
+        .description(translate) Seconds
+    input.form-control.number(
+        type='number',
+        min='1',
+        [(ngModel)]='config.store.blocks.notifyThreshold',
+        (ngModelChange)='save()'
+    )
+
+.form-line(*ngIf='config.store.blocks.notify !== "off"')
+    .header
+        .title(translate) Show the command line in the notification
+        .description(translate) Its first 80 characters. Turn this off if your command lines may contain passwords or tokens: notifications can stay in the system's notification history. Command lines are never written to the log or the config file.
+    toggle([(ngModel)]='config.store.blocks.notifyIncludeCommand', (ngModelChange)='save()')
+
+.form-line
+    .header
+        .title(translate) Without shell integration: quiet time
+        .description(translate) "Notify when this tab goes quiet" in a terminal's context menu tells you once when output stops for this many seconds. Tabby's own "Notify when done" (local shells) and "Notify on activity" are in the same menu.
+    input.form-control.number(
+        type='number',
+        min='2',
+        [(ngModel)]='config.store.blocks.quietSeconds',
+        (ngModelChange)='save()'
+    )
+
+.text-muted.mt-3(translate) All actions are in the terminal's context menu under "Command blocks" and in the command palette. Assign keys to them in Settings > Hotkeys.
