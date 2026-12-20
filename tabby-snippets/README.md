@@ -21,8 +21,11 @@ toolbar button, the terminal's right-click menu ("Snippets…") and the command 
 - The picker searches the name, tags, group, command text and description. All words have to match. Names,
   tags and groups also match by letters in order (`dkl` finds "Docker logs").
 - The snippet goes to the focused pane of a split tab (the right-clicked one when opened from the context
-  menu). With **Send to all panes of the tab** on, every terminal pane of that tab gets it; the picker then
-  says so at the bottom. A split tab in "focus all panes" mode also gets it in every pane.
+  menu). With **Send to all panes of the tab** on, every terminal pane of that tab gets it. A split tab in
+  "focus all panes" mode also gets it in every pane. Whenever more than one pane is going to receive the
+  snippet, the picker says how many at the bottom.
+- Holding `Enter` down does nothing after the first press: a key that repeats neither picks a snippet nor
+  confirms the variables dialog.
 
 Snippets are managed in **Settings → Snippets**: add, edit, duplicate, delete, move up and down, group,
 import and export.
@@ -38,6 +41,7 @@ in the snippet if the value may contain spaces.
 | `{{name:default}}` | Asks, pre-filled with `default`. Everything after the first `:` is the default, so it may contain `:` and `\|` (`{{url:http://localhost:8080}}`). |
 | `{{env\|dev\|staging\|prod}}` | Asks with a drop-down. The first choice is pre-selected. Choices may contain `:`; an empty choice is allowed (`{{force\|\|-f}}`). |
 | `{{!token}}` | Secret: asked with a password field every time, masked in the preview, never remembered or written anywhere. Cannot have a default or choices. |
+| `{{password}}`, `{{api_token}}` | A name containing `pass`, `secret`, `token`, `key`, `otp` or `pwd` (any case) is treated as secret without the `!`: masked field, never remembered. With a default or a choice list it stays a normal field, but is not remembered either. |
 | `{{@host}}` | Host of the focused terminal's profile (SSH, Telnet); this computer's name for a local shell. |
 | `{{@user}}` | User name of the SSH session; your own account for a local shell. |
 | `{{@cwd}}` | Working directory of the focused terminal, when the shell reports it. |
@@ -54,9 +58,16 @@ Rules:
 - Built-ins are filled in without asking. One that could not be read (no directory reporting on the remote
   shell, empty clipboard, no user in the profile) uses its fallback, and without a fallback is asked for
   like a normal variable.
+- What a built-in brings in is not under your control: the clipboard holds whatever was copied last, and
+  the working directory is reported by the program running in the terminal. So the dialog with the preview
+  is shown, even when there is nothing to ask, if a filled-in value contains line breaks or other control
+  characters (shown as `␛` and the like), and always before a snippet with `{{@clipboard}}` is **run**.
+  A reported working directory that contains control characters is never used: `{{@cwd}}` then takes its
+  fallback or is asked for.
 - All variables of a snippet are asked for in one dialog with a live preview of the command. `Enter`
   does the action chosen in the picker, `Ctrl/⌘-Enter` the other one, `Esc` cancels.
-- The last values are remembered per snippet (not secrets, not built-ins). This can be turned off.
+- The last values are remembered per snippet (not secrets, not built-ins, nothing whose name looks like
+  a secret). This can be turned off.
 - A default cannot contain `}}`, a choice cannot contain `|`, and leading/trailing spaces of defaults and
   choices are dropped.
 
@@ -127,8 +138,10 @@ them visible. The scope is taken from the tab's profile: an `ssh` typed inside a
 
 Snippets live in `config.yaml` under `snippets:` as **plain text** and travel with config sync and
 exports. Do not put passwords, tokens or keys in a snippet's text: use `{{!name}}`, which is asked for on
-every use and never written to the config, to the remembered values or to a log. (What the shell does with
-the command afterwards, e.g. its history file, is outside this plugin's control.)
+every use and never written to the config, to the remembered values or to a log. That is where the
+protection ends: the value is typed into the terminal like the rest of the command, so an inserted secret
+is visible at the prompt, and a command that is run can end up in the shell's history file and in the
+process list of the remote machine.
 
 ```yaml
 snippets:
@@ -150,7 +163,8 @@ hotkeys:
   snippets: [Ctrl-Shift-X]
 ```
 
-Remembered variable values are kept in the window's local storage, not in the config.
+Remembered variable values are kept in the window's local storage, not in the config, in plain text.
+Secrets and variables named like one (see the table above) are not kept there.
 
 ## Import / export
 

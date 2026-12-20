@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_NAME_LENGTH, SavedWorkspace, countPanes, createWorkspace, findByName, normalizeName, overwriteWorkspace, parseWorkspaces, removeWorkspace, renameWorkspace, uniqueName, upsertWorkspace } from '../src/model/workspaces'
+import { MAX_NAME_LENGTH, SavedWorkspace, countCommands, countPanes, createWorkspace, findByName, normalizeName, overwriteWorkspace, parseWorkspaces, removeWorkspace, renameWorkspace, uniqueName, upsertWorkspace } from '../src/model/workspaces'
 
 const pane = (cwd: string) => ({
     type: 'app:local-tab',
@@ -134,4 +134,31 @@ test('removeWorkspace removes only the given id', () => {
     const list = [workspace('1', 'A'), workspace('2', 'B')]
     assert.deepEqual(removeWorkspace(list, '1').map(x => x.id), ['2'])
     assert.deepEqual(removeWorkspace(list, 'x').map(x => x.id), ['1', '2'])
+})
+
+test('countCommands counts the commands that will really be typed', () => {
+    const workspace: SavedWorkspace = {
+        id: 'w',
+        name: 'w',
+        createdAt: 1,
+        updatedAt: 1,
+        tabs: [
+            { type: 'app:local-tab', profile: { options: {} }, workspaceCommand: 'npm run dev' },
+            {
+                type: 'app:split-tab',
+                orientation: 'h',
+                ratios: [0.25, 0.25, 0.25, 0.25],
+                children: [
+                    { type: 'app:ssh-tab', profile: { options: { host: 'a' } }, workspaceCommand: 'htop' },
+                    { type: 'app:ssh-tab', profile: { options: { host: 'a' } } },
+                    // attaches to tmux: its command is not typed
+                    { type: 'app:ssh-tab', profile: { options: { host: 'a', tmuxSession: 'main' } }, workspaceCommand: 'htop' },
+                    // not a terminal
+                    { type: 'app:settings', workspaceCommand: 'x' },
+                ],
+            },
+        ],
+    }
+    assert.equal(countCommands(workspace), 2)
+    assert.equal(countCommands({ ...workspace, tabs: [{ type: 'app:local-tab', profile: {} }] }), 0)
 })

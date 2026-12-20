@@ -27,14 +27,18 @@
             spellcheck='false',
             [(ngModel)]='values[variable.name]'
         )
-        .form-text.text-muted(*ngIf='variable.kind === "secret"', translate) Not stored and not shown in the preview
+        .form-text.text-muted(*ngIf='variable.kind === "secret"', translate) Not remembered and masked in the preview. Once sent it is typed at the prompt like any other text: an inserted value is visible there, and a command that is run may be kept in the shell history.
         .form-text.text-muted(*ngIf='variable.kind === "builtin"', translate) Could not be read from this terminal
+
+    .alert.alert-warning(*ngIf='notice === "control-characters"', translate) A value taken from the terminal or the clipboard contains line breaks or control characters. Check the preview: a line break can run what is before it.
+    .alert.alert-warning(*ngIf='notice === "run-clipboard"', translate) This runs the clipboard contents. Check the preview before sending.
+    .alert.alert-warning(*ngIf='notice === "shell-characters"', translate) A value reported by the terminal (directory, host or user) contains spaces or characters that mean something to a shell. Check the preview before sending.
 
     label.form-label(translate) Preview
     pre.preview {{preview}}
 
 .modal-footer
-    button.btn.btn-primary((click)='submit(action)')
+    button.btn.btn-primary(#primary, (click)='submit(action)')
         span(*ngIf='action === "insert"', translate) Insert
         span(*ngIf='action === "run"', translate) Run
     button.btn.btn-secondary((click)='submit(alternateAction)')

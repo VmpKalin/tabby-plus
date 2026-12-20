@@ -14,7 +14,7 @@
         .invalid-feedback(*ngIf='nameError === "taken"', translate) Another workspace already has this name
 
     label.form-label(translate) Start-up commands
-    .text-muted.small.mb-2(translate) A command is typed into the pane's shell once it has started, as if you had entered it yourself. Leave empty to just open the shell. Do not put passwords here: commands are stored in the config file as plain text.
+    .text-muted.small.mb-2(translate) A command is typed into the pane's shell once it has started, as if you had entered it yourself. Leave empty to just open the shell. It is not typed if you start typing in the pane first, or if the pane is not ready within a few minutes; a notification shows the command then. Do not put passwords here: commands are stored in the config file as plain text.
 
     .card.mb-2(*ngFor='let tab of tabs; let tabIndex = index')
         .card-header.py-1.px-3.d-flex
@@ -36,6 +36,7 @@
                     [placeholder]='"No command"|translate',
                     [(ngModel)]='pane.command'
                 )
+                .text-muted.small(*ngIf='pane.description.tmux', translate) Attaches to a tmux session: no command is typed into it
 
 .modal-footer
     button.btn.btn-primary((click)='save()', [disabled]='!!nameError', translate) Save

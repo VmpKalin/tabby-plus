@@ -31,17 +31,64 @@ export function showsCollapsed (state: SidebarState): boolean {
 /** Hotkeys that got a default key combination after configs had already saved them as unbound */
 export const LATE_DEFAULT_HOTKEYS = ['import-terminal', 'sftp-plus', 'tmux-sessions']
 
+function sequenceKey (binding: unknown): string|null {
+    const strokes = typeof binding === 'string' ? [binding] : binding
+    if (!Array.isArray(strokes) || !strokes.length || strokes.some(x => typeof x !== 'string')) {
+        return null
+    }
+    return strokes.map((x: string) => x.toLowerCase()).join(' ')
+}
+
+/**
+ * Every key combination that is bound in a `hotkeys` config section, mapped to the action that
+ * has it. Reads the section the way HotkeysService does: nested groups (`profile: { id: [...] }`),
+ * a single string or a list, and a list of strokes for a multi-chord sequence.
+ */
+export function boundCombinations (hotkeys: Record<string, unknown>, prefix = ''): Map<string, string> {
+    const result = new Map<string, string>()
+    // eslint-disable-next-line guard-for-in
+    for (const key in hotkeys) {
+        const value = hotkeys[key]
+        const id = prefix + key
+        if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+            for (const [combination, owner] of boundCombinations(value as Record<string, unknown>, `${id}.`)) {
+                result.set(combination, owner)
+            }
+            continue
+        }
+        for (const binding of typeof value === 'string' ? [value] : Array.isArray(value) ? value : []) {
+            const combination = sequenceKey(binding)
+            if (combination) {
+                result.set(combination, id)
+            }
+        }
+    }
+    return result
+}
+
 /**
  * Which of `ids` are unbound in the saved config but have a default binding.
- * Returns the bindings to write; a hotkey the user bound to something is never touched.
+ * Returns the bindings to write; a hotkey the user bound to something is never touched, and
+ * neither is one whose default key combination already belongs to another action: taking a
+ * combination the user relies on (or making it fire two things) is worse than leaving a new
+ * action without a key.
  */
 export function lateDefaults (current: Record<string, unknown>, defaults: Record<string, unknown>, ids: string[]): Record<string, unknown[]> {
     const result: Record<string, unknown[]> = {}
+    const taken = boundCombinations(current)
     for (const id of ids) {
         const now = current[id]
         const fallback = defaults[id]
-        if (Array.isArray(now) && now.length === 0 && Array.isArray(fallback) && fallback.length > 0) {
-            result[id] = [...fallback]
+        if (!Array.isArray(now) || now.length !== 0 || !Array.isArray(fallback) || fallback.length === 0) {
+            continue
+        }
+        const combinations = fallback.map(sequenceKey)
+        if (combinations.some(x => x === null || taken.has(x))) {
+            continue
+        }
+        result[id] = [...fallback]
+        for (const combination of combinations) {
+            taken.set(combination!, id)
         }
     }
     return result

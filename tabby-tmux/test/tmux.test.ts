@@ -2,15 +2,18 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
     TMUX_LIST_FORMAT,
+    checkedCommandError,
     decodeWslOutput,
     describeTmuxSession,
     formatAge,
+    isAutoRefreshPaused,
     parseTmuxListOutput,
     parseWslDistroList,
     quotePosixShellArg,
     resolveProfileTmuxSession,
     sshHostKey,
     tmuxAttachArgs,
+    tmuxCheckedShellCommand,
     tmuxCreateArgs,
     tmuxKillArgs,
     tmuxListArgs,
@@ -209,5 +212,67 @@ describe('host identity and labels', () => {
         assert.equal(formatAge(now - 3 * 3_600_000, now), 'active 3 h ago')
         assert.equal(formatAge(now - 2 * 86_400_000, now), 'active 2 d ago')
         assert.equal(formatAge(now + 60_000, now), 'active just now')
+    })
+})
+
+describe('host identity with proxies', () => {
+    const base = { user: 'dev', host: '10.0.0.5' }
+
+    it('tells apart the same address reached through different proxies', () => {
+        const keys = [
+            sshHostKey(base),
+            sshHostKey({ ...base, jumpHost: 'jump-a' }),
+            sshHostKey({ ...base, proxyCommand: 'nc -x a:1080 %h %p' }),
+            sshHostKey({ ...base, proxyCommand: 'nc -x b:1080 %h %p' }),
+            sshHostKey({ ...base, socksProxyHost: 'proxy-a', socksProxyPort: 1080 }),
+            sshHostKey({ ...base, socksProxyHost: 'proxy-b', socksProxyPort: 1080 }),
+            sshHostKey({ ...base, socksProxyHost: 'proxy-a', socksProxyPort: 1081 }),
+            sshHostKey({ ...base, httpProxyHost: 'proxy-a', httpProxyPort: 3128 }),
+            sshHostKey({ ...base, httpProxyHost: 'proxy-a', httpProxyPort: 8080 }),
+        ]
+        assert.equal(new Set(keys).size, keys.length)
+    })
+
+    it('ignores unset proxy options', () => {
+        assert.equal(sshHostKey({ ...base, jumpHost: null, proxyCommand: null, socksProxyHost: null, httpProxyHost: null, socksProxyPort: 1080 }), 'dev@10.0.0.5:22')
+        assert.equal(sshHostKey({ ...base, proxyCommand: '  ' }), 'dev@10.0.0.5:22')
+    })
+})
+
+describe('commands that print nothing on success', () => {
+    it('asks the remote shell for a marker after success', () => {
+        assert.equal(tmuxCheckedShellCommand(tmuxKillArgs('a b')), `tmux -u kill-session -t '=a b' && echo TBYTMUXDONE`)
+    })
+
+    it('takes the marker as success whatever an rc file printed', () => {
+        assert.equal(checkedCommandError({ stdout: 'Welcome to host!\nTBYTMUXDONE\n', stderr: 'motd: 3 updates\n' }), null)
+        assert.equal(checkedCommandError({ stdout: 'TBYTMUXDONE\r\n', stderr: '' }), null)
+    })
+
+    it('reports the first line when the marker is missing', () => {
+        assert.equal(checkedCommandError({ stdout: '', stderr: "can't find session: x\n" }), "can't find session: x")
+        assert.equal(checkedCommandError({ stdout: 'Welcome\n', stderr: '' }), 'Welcome')
+        assert.equal(checkedCommandError({ stdout: '', stderr: '' }), 'tmux did not confirm the command')
+        // Printed by something else, not on a line of its own
+        assert.notEqual(checkedCommandError({ stdout: 'echo TBYTMUXDONE failed\n', stderr: '' }), null)
+    })
+
+    it('goes by the exit status where there is one', () => {
+        assert.equal(checkedCommandError({ stdout: 'noise\n', stderr: '', exitCode: 0 }), null)
+        assert.equal(checkedCommandError({ stdout: '', stderr: 'duplicate session: main\n', exitCode: 1 }), 'duplicate session: main')
+        assert.equal(checkedCommandError({ stdout: '', stderr: '', exitCode: 1 }), 'tmux failed (exit status 1)')
+        // A marker does not override a failed exit status
+        assert.notEqual(checkedCommandError({ stdout: 'TBYTMUXDONE\n', stderr: '', exitCode: 1 }), null)
+    })
+})
+
+describe('hosts left alone by the automatic refresh', () => {
+    it('pauses SSH hosts without tmux or with an error only', () => {
+        assert.ok(isAutoRefreshPaused('ssh', 'no-tmux'))
+        assert.ok(isAutoRefreshPaused('ssh', 'error'))
+        assert.ok(!isAutoRefreshPaused('ssh', 'ok'))
+        assert.ok(!isAutoRefreshPaused('ssh', 'no-server'))
+        assert.ok(!isAutoRefreshPaused('wsl', 'no-tmux'))
+        assert.ok(!isAutoRefreshPaused('local', 'error'))
     })
 })

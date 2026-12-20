@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { COMMAND_KEY, TokenLike, collectLeaves, describeLeaf, describeToken, resolveProfiles, sanitizeToken, setPaneCommand, stripSecrets } from '../src/model/tokens'
+import { COMMAND_KEY, TokenLike, attachesTmux, collectLeaves, describeLeaf, describeToken, isUsableCwd, resolveProfiles, restoreStripped, sanitizeParkedToken, sanitizeToken, setPaneCommand, stripSecrets } from '../src/model/tokens'
 
 function localPane (cwd: string, extra: Record<string, any> = {}): TokenLike {
     return {
@@ -212,4 +212,147 @@ test('setPaneCommand edits one pane and clears on empty input', () => {
     const cleared = setPaneCommand(edited, 1, '  ')
     assert.ok(!(COMMAND_KEY in collectLeaves(cleared)[1]!))
     assert.deepEqual(setPaneCommand(token, 7, 'x'), token)
+})
+
+const ESC = '\x1b'
+
+test('a working directory with control characters is not saved, read back or shown', () => {
+    for (const cwd of ['/tmp\nrm -rf ~', '/tmp\r', `/tmp${ESC}[201~`, '/tmp\x00', '/a\tb', '/tmp\x7f']) {
+        assert.equal(isUsableCwd(cwd), false, JSON.stringify(cwd))
+        const token = { type: 'app:ssh-tab', profile: { id: 'p', type: 'ssh', options: { host: 'h', cwd } } }
+        const clean = sanitizeToken(token)!
+        assert.equal('cwd' in clean.profile.options, false)
+        assert.equal(clean.profile.options.host, 'h')
+        // What is already in a config file written by an earlier version
+        assert.equal(describeLeaf(token).cwd, undefined)
+        assert.equal(describeToken(token).cwd, undefined)
+        const resolved = resolveProfiles(token, () => ({ id: 'p', type: 'ssh', options: { host: 'h2', cwd: '/srv' } }))
+        assert.equal(resolved.profile.options.cwd, '/srv')
+    }
+    assert.ok(isUsableCwd('/home/zoë/my project'))
+    assert.ok(isUsableCwd('C:\\Users\\dev'))
+    assert.equal(isUsableCwd(''), false)
+    assert.equal(isUsableCwd(null), false)
+    const kept = sanitizeToken({ type: 'app:local-tab', profile: { options: { cwd: '/home/zoë/my project' } } })!
+    assert.equal(kept.profile.options.cwd, '/home/zoë/my project')
+})
+
+test('a pane inside a split loses a hostile working directory too', () => {
+    const clean = sanitizeToken({
+        type: 'app:split-tab',
+        orientation: 'h',
+        ratios: [0.5, 0.5],
+        children: [
+            { type: 'app:local-tab', profile: { options: { cwd: '/ok' } } },
+            { type: 'app:ssh-tab', profile: { options: { host: 'h', cwd: '/x\nid' } } },
+        ],
+    })!
+    assert.equal(clean.children[0].profile.options.cwd, '/ok')
+    assert.equal('cwd' in clean.children[1].profile.options, false)
+})
+
+const parkedSource = {
+    type: 'app:ssh-tab',
+    savedState: { buffer: 'screen contents', token: 'kept: this is terminal state, not a profile' },
+    profile: {
+        id: 'ssh:custom:db',
+        type: 'ssh',
+        name: 'db',
+        options: {
+            host: 'db.internal',
+            user: 'ops',
+            password: 'hunter2',
+            privateKeyPassphrase: 'pp',
+            cwd: '/var/log',
+            scripts: [{ expect: 'Password:', send: 'hunter2' }],
+            restoreFromPTYID: 'pty-1',
+            env: { LANG: 'C', API_TOKEN: 'abc' },
+        },
+    },
+}
+
+test('a parked token is stored without credentials and login scripts but with its terminal state', () => {
+    const clean = sanitizeParkedToken(parkedSource)!
+    const text = JSON.stringify(clean.profile)
+    assert.ok(!text.includes('hunter2'))
+    assert.ok(!text.includes('abc'))
+    assert.ok(!text.includes('pp'))
+    assert.equal('scripts' in clean.profile.options, false)
+    assert.deepEqual(clean.profile.options.env, { LANG: 'C' })
+    assert.equal(clean.profile.options.cwd, '/var/log')
+    assert.equal(clean.profile.options.restoreFromPTYID, 'pty-1')
+    assert.deepEqual(clean.savedState, parkedSource.savedState)
+    // the source is not modified
+    assert.equal(parkedSource.profile.options.password, 'hunter2')
+    assert.equal(sanitizeParkedToken(null), null)
+    assert.equal(sanitizeParkedToken({ profile: {} }), null)
+})
+
+test('a parked split is cleaned pane by pane', () => {
+    const clean = sanitizeParkedToken({ type: 'app:split-tab', orientation: 'v', ratios: [1, 1], children: [parkedSource, { ...parkedSource, savedState: 's2' }] })!
+    assert.ok(!JSON.stringify(clean.children.map((x: TokenLike) => x.profile)).includes('hunter2'))
+    assert.equal(clean.children[1].savedState, 's2')
+    assert.equal(clean.orientation, 'v')
+})
+
+test('what was stripped from a parked token comes back from the current profile only', () => {
+    const stored = sanitizeParkedToken({
+        ...parkedSource,
+        profile: { ...parkedSource.profile, options: { ...parkedSource.profile.options, tmuxSession: 'work' } },
+    })!
+    const current = {
+        id: 'ssh:custom:db',
+        type: 'ssh',
+        name: 'db renamed',
+        options: {
+            host: 'db2.internal',
+            user: 'ops',
+            password: 'new-password',
+            scripts: [{ expect: 'Password:', send: 'new-password' }],
+            env: { LANG: 'en_US.UTF-8', API_TOKEN: 'xyz', OTHER: '1' },
+            tmuxSession: null,
+        },
+    }
+    const restored = restoreStripped(stored, id => id === current.id ? current : null)
+    // secrets and scripts from the profile as it is now
+    assert.equal(restored.profile.options.password, 'new-password')
+    assert.deepEqual(restored.profile.options.scripts, current.options.scripts)
+    assert.equal(restored.profile.options.env.API_TOKEN, 'xyz')
+    // a passphrase the profile no longer has is not invented
+    assert.equal('privateKeyPassphrase' in restored.profile.options, false)
+    // everything else stays as the tab had it
+    assert.equal(restored.profile.options.host, 'db.internal')
+    assert.equal(restored.profile.name, 'db')
+    assert.equal(restored.profile.options.tmuxSession, 'work')
+    assert.equal(restored.profile.options.env.LANG, 'C')
+    assert.equal('OTHER' in restored.profile.options.env, false)
+    assert.deepEqual(restored.savedState, parkedSource.savedState)
+    // the stored token is not modified
+    assert.equal('password' in stored.profile.options, false)
+
+    // no such profile any more, or one of another type: left as stored
+    assert.deepEqual(restoreStripped(stored, () => null), stored)
+    assert.deepEqual(restoreStripped(stored, () => ({ ...current, type: 'local' })), stored)
+})
+
+test('attachesTmux recognises SSH tmux profiles and local tmux clients', () => {
+    assert.ok(attachesTmux({ type: 'ssh', options: { host: 'h', tmuxSession: 'work' } }))
+    assert.ok(attachesTmux({ type: 'ssh', options: { host: 'h', tmuxSession: '' } }))
+    assert.ok(!attachesTmux({ type: 'ssh', options: { host: 'h', tmuxSession: null } }))
+    assert.ok(!attachesTmux({ type: 'ssh', options: { host: 'h' } }))
+    assert.ok(attachesTmux({ type: 'local', options: { command: '/opt/homebrew/bin/tmux', args: ['-u', 'new-session', '-A', '-s', 'main'] } }))
+    assert.ok(attachesTmux({ type: 'local', options: { command: 'C:\\Windows\\System32\\wsl.exe', args: ['-d', 'Ubuntu', '--exec', 'tmux', '-u', 'new-session', '-A', '-s', 'main'] } }))
+    assert.ok(!attachesTmux({ type: 'local', options: { command: '/bin/zsh', args: ['-l'] } }))
+    assert.ok(!attachesTmux({ type: 'local', options: { command: '/usr/bin/tmuxinator' } }))
+    assert.ok(!attachesTmux(null))
+    assert.ok(!attachesTmux({}))
+})
+
+test('a tmux pane takes no start-up command', () => {
+    const pane = describeLeaf({ type: 'app:ssh-tab', profile: { options: { host: 'h', tmuxSession: 'work' } }, [COMMAND_KEY]: 'htop' })
+    assert.equal(pane.tmux, true)
+    assert.equal(pane.acceptsCommand, false)
+    const plain = describeLeaf({ type: 'app:ssh-tab', profile: { options: { host: 'h' } }, [COMMAND_KEY]: 'htop' })
+    assert.equal(plain.tmux, false)
+    assert.equal(plain.acceptsCommand, true)
 })

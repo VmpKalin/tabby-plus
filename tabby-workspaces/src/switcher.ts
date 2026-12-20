@@ -4,7 +4,7 @@ import { TranslateService } from 'tabby-core'
 import { SwitcherItem, SwitcherSourceProvider } from 'tabby-switcher'
 
 import { describeToken } from './model/tokens'
-import { countPanes } from './model/workspaces'
+import { countCommands, countPanes } from './model/workspaces'
 import { ParkedTabsService } from './services/parkedTabs.service'
 import { WorkspacesService } from './services/workspaces.service'
 
@@ -67,15 +67,21 @@ export class WorkspaceSwitcherSource extends SwitcherSourceProvider {
     getItems (): SwitcherItem[] {
         return this.workspaces.list().map(workspace => {
             const tabs = workspace.tabs.map(describeToken)
+            const commands = countCommands(workspace)
+            let detail: string = this.translate.instant('{tabs} tabs, {panes} panes', {
+                tabs: workspace.tabs.length,
+                panes: countPanes(workspace),
+            })
+            if (commands) {
+                // Opening it types these into shells, so it is said before the row is activated
+                detail += ', ' + this.translate.instant('runs {commands} command(s)', { commands })
+            }
             return {
                 id: `workspace:${workspace.id}`,
                 type: 'workspace',
                 typeLabel: this.translate.instant('Workspace'),
                 title: workspace.name,
-                detail: this.translate.instant('{tabs} tabs, {panes} panes', {
-                    tabs: workspace.tabs.length,
-                    panes: countPanes(workspace),
-                }),
+                detail,
                 keywords: [...new Set(tabs.flatMap(x => [x.title, x.host, x.cwd]).filter((x): x is string => !!x))],
                 icon: 'fas fa-layer-group',
                 lastActivity: workspace.updatedAt || undefined,

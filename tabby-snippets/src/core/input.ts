@@ -20,6 +20,19 @@ export function isMultiline (text: string): boolean {
 }
 
 /**
+ * Removes bracketed-paste markers until none is left: taking one out can join the text around it
+ * into a new one (`ESC[20` + `ESC[201~` + `1~`), so a single pass is not enough.
+ */
+export function stripPasteMarkers (text: string): string {
+    let previous = text
+    do {
+        previous = text
+        text = text.split(PASTE_END).join('').split(PASTE_START).join('')
+    } while (text !== previous)
+    return text
+}
+
+/**
  * Same treatment a clipboard paste gets in BaseTerminalTabComponent.paste(): line breaks become
  * CR and the text is wrapped in bracketed-paste markers when the terminal has the mode on, so
  * a multi-line snippet lands at the prompt as one block instead of running line by line.
@@ -31,7 +44,7 @@ export function buildTerminalInput (text: string, options: TerminalInputOptions)
     }
     if (options.bracketedPaste) {
         // An end marker inside the text would close the paste early and let the rest through as typed keys
-        data = PASTE_START + data.split(PASTE_END).join('').split(PASTE_START).join('') + PASTE_END
+        data = PASTE_START + stripPasteMarkers(data) + PASTE_END
     }
     return options.run ? data + '\r' : data
 }

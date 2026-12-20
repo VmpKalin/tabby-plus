@@ -22,8 +22,8 @@ export class SnippetPickerModalComponent {
     @Input() scopeMode: ScopeMode = 'filter'
     @Input() defaultAction: SnippetAction = 'insert'
     @Input() hasTerminal = true
-    /** Number of panes the snippet will go to when "send to all panes" is on, else 0 */
-    @Input() allPanesCount = 0
+    /** Number of terminals the snippet will go to, as SnippetsService.getTargets() counts them */
+    @Input() targetCount = 0
     filter = ''
     matches: SnippetMatch[] = []
     selectedIndex = 0
@@ -57,6 +57,10 @@ export class SnippetPickerModalComponent {
             this.selectedIndex = (this.selectedIndex + 1) % this.matches.length
         } else if (event.key === 'Enter') {
             event.preventDefault()
+            if (event.repeat) {
+                // A held-down Enter must not pick a snippet (and then confirm the next dialog)
+                return
+            }
             this.select(this.matches[this.selectedIndex], event)
             return
         } else {

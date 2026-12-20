@@ -2,7 +2,7 @@
  * The list of parked tabs as plain data, and how it is stored between app runs.
  * Pure: no Angular or tabby-* imports.
  */
-import { TokenLike, cloneJSON, describeToken, isPlainObject, isToken } from './tokens'
+import { TokenLike, describeToken, isPlainObject, sanitizeParkedToken } from './tokens'
 
 export interface ParkedRecord {
     id: string
@@ -76,17 +76,20 @@ export function summarize (list: ParkedRecord[]): ParkedSummary {
     }
 }
 
-/** Tabs without a token cannot be re-created and are left out */
+/**
+ * Tabs without a token cannot be re-created and are left out. The tokens are snapshots of
+ * whole profiles, so they are stored without credentials and login scripts, like the tokens of
+ * a saved workspace - see sanitizeParkedToken().
+ */
 export function serializeParked (list: ParkedRecord[]): string {
-    return JSON.stringify({
-        version: PARKED_STORAGE_VERSION,
-        tabs: list.filter(x => x.token).map(x => ({
-            id: x.id,
-            title: x.title,
-            parkedAt: x.parkedAt,
-            token: x.token,
-        })),
-    })
+    const tabs: Record<string, unknown>[] = []
+    for (const record of list) {
+        const token = sanitizeParkedToken(record.token)
+        if (token) {
+            tabs.push({ id: record.id, title: record.title, parkedAt: record.parkedAt, token })
+        }
+    }
+    return JSON.stringify({ version: PARKED_STORAGE_VERSION, tabs })
 }
 
 /**
@@ -109,10 +112,11 @@ export function deserializeParked (raw: unknown, now: number): ParkedRecord[] {
     }
     let result: ParkedRecord[] = []
     data.tabs.forEach((item: unknown, index: number) => {
-        if (!isPlainObject(item) || !isToken(item.token)) {
+        // Cleaned on the way in as well: the stored list may come from a version that kept everything
+        const token = isPlainObject(item) ? sanitizeParkedToken(item.token) : null
+        if (!isPlainObject(item) || !token) {
             return
         }
-        const token = cloneJSON(item.token)
         const description = describeToken(token)
         let id = typeof item.id === 'string' && item.id ? item.id : `restored-${index}`
         if (result.some(x => x.id === id)) {

@@ -145,3 +145,34 @@ test('toolbar icon shows the count and highlights when a tab wants attention', (
     assert.ok(busy.includes('--bs-warning'))
     assert.notEqual(quiet, toolbarIconHTML({ count: 3, attention: 1 }))
 })
+
+test('the stored parked list holds no credentials or login scripts', () => {
+    const token = {
+        type: 'app:ssh-tab',
+        savedState: 'screen',
+        profile: {
+            id: 'p',
+            type: 'ssh',
+            options: { host: 'db.internal', password: 'hunter2', scripts: [{ send: 'hunter2' }], env: { API_TOKEN: 'abc' }, cwd: '/x\nid' },
+        },
+    }
+    const list = applyToken([newRecord('a', 'db', 1000)], 'a', token)
+    const stored = serializeParked(list)
+    assert.ok(!stored.includes('hunter2'))
+    assert.ok(!stored.includes('abc'))
+    assert.ok(!stored.includes('scripts'))
+    assert.ok(stored.includes('db.internal'))
+    assert.ok(stored.includes('screen'))
+    // the running tab's own record is untouched
+    assert.equal(list[0].token!.profile.options.password, 'hunter2')
+
+    // and a list written by an earlier version is cleaned when it is read
+    const old = JSON.stringify({ version: PARKED_STORAGE_VERSION, tabs: [{ id: 'a', title: 'db', parkedAt: 1, token }] })
+    const restored = deserializeParked(old, 5)
+    assert.equal(restored.length, 1)
+    assert.ok(!JSON.stringify(restored).includes('hunter2'))
+    assert.ok(!JSON.stringify(restored).includes('abc'))
+    assert.equal(restored[0].cwd, undefined)
+    assert.equal(restored[0].host, 'db.internal')
+    assert.equal(restored[0].token!.savedState, 'screen')
+})

@@ -179,11 +179,76 @@ export function decodeWslOutput (output: Uint8Array): string {
     return text.replace(/^﻿/, '')
 }
 
-/** Identifies a tmux server reached over SSH: the same account on the same machine is one host, whatever profile opened it */
-export function sshHostKey (options: { user?: string | null, host: string, port?: number | null, jumpHost?: string | null }): string {
-    const key = `${options.user ?? ''}@${options.host.trim().toLowerCase()}:${options.port ?? 22}`
-    // The same private address behind two different jump hosts is two machines
-    return options.jumpHost ? `${key} via ${options.jumpHost}` : key
+export interface SSHHostKeyOptions {
+    user?: string | null
+    host: string
+    port?: number | null
+    jumpHost?: string | null
+    proxyCommand?: string | null
+    socksProxyHost?: string | null
+    socksProxyPort?: number | null
+    httpProxyHost?: string | null
+    httpProxyPort?: number | null
+}
+
+/**
+ * Groups the tabs that most likely talk to the same tmux server: the same account on the same
+ * address, reached the same way. It is a label, not proof: a load balancer or a proxy command can
+ * put two machines behind one key, which is why the service also remembers the connection a
+ * list came from before it kills or renames anything.
+ */
+export function sshHostKey (options: SSHHostKeyOptions): string {
+    let key = `${options.user ?? ''}@${options.host.trim().toLowerCase()}:${options.port ?? 22}`
+    // The same private address behind two different jump hosts or proxies is two machines
+    if (options.jumpHost) {
+        key += ` via ${options.jumpHost}`
+    }
+    if (options.proxyCommand?.trim()) {
+        key += ` via command ${options.proxyCommand.trim()}`
+    }
+    if (options.socksProxyHost) {
+        key += ` via socks ${options.socksProxyHost.trim().toLowerCase()}:${options.socksProxyPort ?? 1080}`
+    }
+    if (options.httpProxyHost) {
+        key += ` via http ${options.httpProxyHost.trim().toLowerCase()}:${options.httpProxyPort ?? 8080}`
+    }
+    return key
+}
+
+const DONE_MARKER = 'TBYTMUXDONE'
+
+/**
+ * Command line for a tmux command that prints nothing on success, over an SSH exec request.
+ * There is no exit status to go by there, so the shell is asked to print a marker when tmux
+ * succeeded (`&&` is understood by sh, bash, zsh, fish and csh alike).
+ */
+export function tmuxCheckedShellCommand (args: string[]): string {
+    return `${tmuxShellCommand(args)} && echo ${DONE_MARKER}`
+}
+
+/**
+ * Whether a command run for its effect failed: `null` when it worked, otherwise the message to
+ * show. With an exit status that decides; without one the marker does, so whatever a remote rc
+ * file prints does not turn a successful kill or rename into an error.
+ */
+export function checkedCommandError (result: { stdout: string, stderr: string, exitCode?: number | null }): string | null {
+    const lines = `${result.stderr}\n${result.stdout}`.split('\n').map(x => x.trim()).filter(x => !!x)
+    if (typeof result.exitCode === 'number') {
+        return result.exitCode === 0 ? null : lines[0] ?? `tmux failed (exit status ${result.exitCode})`
+    }
+    if (result.stdout.split('\n').some(x => x.trim() === DONE_MARKER)) {
+        return null
+    }
+    return lines[0] ?? 'tmux did not confirm the command'
+}
+
+/**
+ * A host reached over SSH that answered "no tmux here" or with an error is left alone until the
+ * user asks again: on a bastion with a forced command, a session recorder or an appliance every
+ * further exec request is at best noise in somebody's audit log.
+ */
+export function isAutoRefreshPaused (kind: 'ssh' | 'wsl' | 'local', status: TmuxListStatus): boolean {
+    return kind === 'ssh' && (status === 'no-tmux' || status === 'error')
 }
 
 /** Parses `wsl.exe --list --quiet` output into distro names */

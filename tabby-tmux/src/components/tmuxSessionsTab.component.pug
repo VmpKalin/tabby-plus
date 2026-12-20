@@ -5,6 +5,8 @@
             i.fas.fa-sync([class.fa-spin]='tmux.refreshing')
             span.ms-2(translate) Refresh
 
+    .text-muted.mb-3(*ngIf='!tmux.backgroundPolling', translate) Background polling is turned off: hosts are only asked for their sessions when you press Refresh.
+
     .text-muted(*ngIf='!states.length && !tmux.refreshing')
         div(translate) No hosts to show yet.
         div(translate) Sessions are listed for SSH hosts you are connected to, for running WSL distributions and for tmux on this computer.
@@ -28,6 +30,7 @@
             .list-group-item.text-muted(*ngIf='!state.sessions.length && state.status === "no-server"', translate) No sessions
             .list-group-item.text-muted(*ngIf='!state.sessions.length && state.status === "ok" && state.loading', translate) Loading
             .list-group-item.text-danger(*ngIf='state.status === "error"') {{state.message}}
+            .list-group-item.text-muted(*ngIf='isPaused(state)', translate) This host is not asked again until you press Refresh
 
             .list-group-item.d-flex.align-items-center(*ngFor='let session of state.sessions; trackBy: trackSession')
                 .me-auto.tmux-session-info

@@ -3,6 +3,10 @@ import { ConfigProvider, Platform } from 'tabby-core'
 /** @hidden */
 export class TmuxConfigProvider extends ConfigProvider {
     defaults = {
+        tmux: {
+            // Off: no host is asked for its sessions until Refresh is pressed in the panel
+            backgroundPolling: true,
+        },
         hotkeys: {
             'tmux-sessions': [],
         },

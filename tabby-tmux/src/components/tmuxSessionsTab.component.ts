@@ -4,7 +4,7 @@ import { Component, Injector } from '@angular/core'
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import { BaseTabComponent, NotificationsService, PlatformService, PromptModalComponent, RecoveryToken, TranslateService } from 'tabby-core'
 import { TmuxHostState, TmuxService } from '../services/tmux.service'
-import { DEFAULT_TMUX_SESSION_NAME, TmuxSessionInfo, formatAge } from '../tmux'
+import { DEFAULT_TMUX_SESSION_NAME, TmuxSessionInfo, formatAge, isAutoRefreshPaused } from '../tmux'
 
 export const TMUX_SESSIONS_TAB_TOKEN = 'app:tmux-sessions'
 
@@ -18,6 +18,7 @@ export class TmuxSessionsTabComponent extends BaseTabComponent {
     states: TmuxHostState[] = []
     /** `hostId/session` of the row a command is running for */
     busy: string | null = null
+    private stopWatching: (() => void) | null = null
 
     constructor (
         public tmux: TmuxService,
@@ -39,6 +40,15 @@ export class TmuxSessionsTabComponent extends BaseTabComponent {
         })
         // Coming back to the panel is the moment its content matters
         this.subscribeUntilDestroyed(this.focused$, () => this.tmux.refresh())
+        // The periodic refresh only runs while this panel is on screen
+        this.subscribeUntilDestroyed(this.visibility$, visible => {
+            this.stopWatching?.()
+            this.stopWatching = visible ? this.tmux.watch() : null
+        })
+        this.destroyed$.subscribe(() => {
+            this.stopWatching?.()
+            this.stopWatching = null
+        })
         this.tmux.refresh()
     }
 
@@ -46,8 +56,13 @@ export class TmuxSessionsTabComponent extends BaseTabComponent {
         return { type: TMUX_SESSIONS_TAB_TOKEN }
     }
 
+    /** The button: also asks the hosts that are otherwise left alone */
     refresh () {
-        this.tmux.refresh()
+        this.tmux.refresh({ manual: true })
+    }
+
+    isPaused (state: TmuxHostState): boolean {
+        return !state.loading && isAutoRefreshPaused(state.host.kind, state.status)
     }
 
     trackHost (_index: number, state: TmuxHostState): string {

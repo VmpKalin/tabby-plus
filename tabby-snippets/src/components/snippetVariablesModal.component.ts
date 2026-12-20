@@ -1,8 +1,8 @@
-import { Component, ElementRef, HostListener, Input, QueryList, ViewChildren } from '@angular/core'
+import { Component, ElementRef, HostListener, Input, QueryList, ViewChild, ViewChildren } from '@angular/core'
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap'
 
 import { Snippet, SnippetAction } from '../core/model'
-import { ParsedTemplate, VariableSpec, renderPreview } from '../core/template'
+import { BuiltinNotice, ParsedTemplate, VariableSpec, renderPreview, showControlCharacters } from '../core/template'
 
 export interface SnippetVariablesResult {
     values: Record<string, string>
@@ -25,7 +25,10 @@ export class SnippetVariablesModalComponent {
     @Input() variables: VariableSpec[] = []
     @Input() values: Record<string, string> = {}
     @Input() action: SnippetAction = 'insert'
+    /** Why the dialog is shown although every value could be filled in, see builtinNotice() */
+    @Input() notice: BuiltinNotice|null = null
     @ViewChildren('field') fields: QueryList<ElementRef>
+    @ViewChild('primary') primaryButton: ElementRef
 
     constructor (private modalInstance: NgbActiveModal) { }
 
@@ -34,15 +37,23 @@ export class SnippetVariablesModalComponent {
     }
 
     get preview (): string {
-        return renderPreview(this.template, this.values)
+        // Escape sequences and the like would be invisible in the preview, and they are the reason to look
+        return showControlCharacters(renderPreview(this.template, this.values))
     }
 
     ngAfterViewInit (): void {
-        setTimeout(() => this.fields.get(0)?.nativeElement.focus())
+        // With nothing to fill in the dialog is a confirmation; focus has to be inside it for the keys to work
+        setTimeout(() => (this.fields.get(0) ?? this.primaryButton).nativeElement.focus())
     }
 
     @HostListener('keydown', ['$event']) onKeyDown (event: KeyboardEvent): void {
         if (event.key !== 'Enter' || event.isComposing) {
+            return
+        }
+        if (event.repeat) {
+            // Enter still held down from the picker must not confirm this dialog as well.
+            // Prevented, so a focused button does not take it as a click either.
+            event.preventDefault()
             return
         }
         const onButton = (event.target as HTMLElement|null)?.tagName === 'BUTTON'

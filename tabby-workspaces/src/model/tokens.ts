@@ -20,7 +20,20 @@ export const COMMAND_KEY = 'workspaceCommand'
 const SECRET_KEY = /pass(word|phrase|wd)|secret|credential|api[-_]?key|token|totp|^otp$/i
 
 /** Login scripts can type passwords, so they are never copied out of a profile */
-const DROPPED_OPTION_KEYS = ['scripts', 'restoreFromPTYID']
+const SCRIPT_OPTION_KEYS = ['scripts']
+const DROPPED_OPTION_KEYS = [...SCRIPT_OPTION_KEYS, 'restoreFromPTYID']
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\x00-\x1f\x7f]/
+
+/**
+ * A working directory is reported by whatever runs in the terminal (and for SSH by the remote
+ * side), and ends up in a `cd` typed into a shell. One with a line break or an escape sequence
+ * in it is not a path anybody meant to save.
+ */
+export function isUsableCwd (value: unknown): value is string {
+    return typeof value === 'string' && !!value.trim() && !CONTROL_CHARACTERS.test(value)
+}
 
 function omit (value: Record<string, any>, keys: string[]): Record<string, any> {
     const result: Record<string, any> = {}
@@ -30,6 +43,10 @@ function omit (value: Record<string, any>, keys: string[]): Record<string, any> 
         }
     }
     return result
+}
+
+function nonEmptyString (value: unknown): string|undefined {
+    return typeof value === 'string' && value.trim() ? value : undefined
 }
 
 export function isPlainObject (value: unknown): value is Record<string, any> {
@@ -86,10 +103,17 @@ export function stripSecrets<T> (value: T): T {
     return result as T
 }
 
-function sanitizeLeaf (token: TokenLike): TokenLike {
+function sanitizeLeaf (token: TokenLike, parked: boolean): TokenLike {
     let leaf = stripSecrets(omit(token, ['savedState'])) as TokenLike
+    if (parked && 'savedState' in token) {
+        // Terminal contents, kept as they are: a parked tab comes back with its screen
+        leaf.savedState = token.savedState
+    }
     if (isPlainObject(leaf.profile) && isPlainObject(leaf.profile.options)) {
-        leaf.profile.options = omit(leaf.profile.options, DROPPED_OPTION_KEYS)
+        leaf.profile.options = omit(leaf.profile.options, parked ? SCRIPT_OPTION_KEYS : DROPPED_OPTION_KEYS)
+        if (typeof leaf.profile.options.cwd === 'string' && CONTROL_CHARACTERS.test(leaf.profile.options.cwd)) {
+            leaf.profile.options = omit(leaf.profile.options, ['cwd'])
+        }
     }
     const command: unknown = leaf[COMMAND_KEY]
     if (typeof command !== 'string' || !command.trim()) {
@@ -98,16 +122,16 @@ function sanitizeLeaf (token: TokenLike): TokenLike {
     return leaf
 }
 
-function sanitizeCloned (token: TokenLike): TokenLike|null {
+function sanitizeCloned (token: TokenLike, parked = false): TokenLike|null {
     if (!isSplitToken(token)) {
-        return sanitizeLeaf(token)
+        return sanitizeLeaf(token, parked)
     }
     const sourceChildren: unknown[] = Array.isArray(token.children) ? token.children : []
     const sourceRatios: unknown[] = Array.isArray(token.ratios) ? token.ratios : []
     const children: TokenLike[] = []
     const ratios: number[] = []
     sourceChildren.forEach((child, index) => {
-        const clean = isToken(child) ? sanitizeCloned(child) : null
+        const clean = isToken(child) ? sanitizeCloned(child, parked) : null
         if (!clean) {
             return
         }
@@ -144,6 +168,88 @@ export function sanitizeToken (raw: unknown): TokenLike|null {
     }
 }
 
+/**
+ * The same for a parked tab, which is kept in the window's local storage: credentials, login
+ * scripts and unusable working directories go, but the terminal contents and the id of the
+ * still-running shell stay, since bringing those back is the point of parking.
+ * What is removed here is filled in again from the current profile by restoreStripped().
+ */
+export function sanitizeParkedToken (raw: unknown): TokenLike|null {
+    if (!isToken(raw)) {
+        return null
+    }
+    try {
+        return sanitizeCloned(cloneJSON(raw), true)
+    } catch {
+        return null
+    }
+}
+
+function fillStripped (snapshot: any, live: any, keys: string[]): any {
+    if (Array.isArray(snapshot) && Array.isArray(live) && snapshot.length === live.length) {
+        return snapshot.map((x, i) => fillStripped(x, live[i], []))
+    }
+    if (!isPlainObject(snapshot) || !isPlainObject(live)) {
+        return snapshot
+    }
+    const result: Record<string, any> = {}
+    for (const [key, child] of Object.entries(snapshot)) {
+        result[key] = fillStripped(child, live[key], [])
+    }
+    for (const [key, child] of Object.entries(live)) {
+        if (!(key in snapshot) && (SECRET_KEY.test(key) || keys.includes(key))) {
+            result[key] = cloneJSON(child)
+        }
+    }
+    return result
+}
+
+/**
+ * Gives a stored pane back what sanitizeParkedToken() took out of its profile snapshot (inline
+ * password, secrets among the environment variables, login scripts), from the profile of the
+ * same id as it is now. Everything else stays as the tab had it. Returns a copy.
+ */
+export function restoreStripped (token: TokenLike, lookup: (id: string) => Record<string, any>|null|undefined): TokenLike {
+    const result = cloneJSON(token)
+    for (const leaf of collectLeaves(result)) {
+        if (!leaf || !isPlainObject(leaf.profile)) {
+            continue
+        }
+        const id = nonEmptyString(leaf.profile.id)
+        const current = id ? lookup(id) : null
+        if (!current || current.type !== leaf.profile.type) {
+            continue
+        }
+        const live = cloneJSON(current)
+        leaf.profile = {
+            ...fillStripped(omit(leaf.profile, ['options']), omit(live, ['options']), []),
+            options: fillStripped(
+                isPlainObject(leaf.profile.options) ? leaf.profile.options : {},
+                isPlainObject(live.options) ? live.options : {},
+                SCRIPT_OPTION_KEYS,
+            ),
+        }
+    }
+    return result
+}
+
+/**
+ * Whether the pane's shell is a tmux client: an SSH profile with a tmux session set, or a local
+ * tab that runs `tmux` (directly or through wsl.exe). Text typed into such a pane goes to
+ * whatever program is in front in that session, not to a fresh prompt.
+ */
+export function attachesTmux (profile: unknown): boolean {
+    if (!isPlainObject(profile) || !isPlainObject(profile.options)) {
+        return false
+    }
+    const options = profile.options
+    if (typeof options.tmuxSession === 'string') {
+        return true
+    }
+    const isTmux = (x: unknown) => typeof x === 'string' && /(^|[\\/])tmux(\.exe)?$/i.test(x.trim())
+    return isTmux(options.command) || Array.isArray(options.args) && options.args.some(isTmux)
+}
+
 export type PaneKind = 'local'|'ssh'|'other'
 
 export interface PaneDescription {
@@ -155,10 +261,8 @@ export interface PaneDescription {
     command?: string
     /** Whether a start-up command can be typed into this pane */
     acceptsCommand: boolean
-}
-
-function nonEmptyString (value: unknown): string|undefined {
-    return typeof value === 'string' && value.trim() ? value : undefined
+    /** The pane attaches to a tmux session, which is why it takes no start-up command */
+    tmux: boolean
 }
 
 export function describeLeaf (leaf: TokenLike): PaneDescription {
@@ -182,15 +286,17 @@ export function describeLeaf (leaf: TokenLike): PaneDescription {
     }
 
     const profileName = nonEmptyString(profile?.name)
+    const tmux = attachesTmux(profile)
     return {
         kind,
         title: nonEmptyString(leaf.tabCustomTitle) ?? nonEmptyString(leaf.tabTitle) ?? profileName ?? host ?? leaf.type,
         profileName,
         host,
-        cwd: nonEmptyString(options.cwd),
+        cwd: isUsableCwd(options.cwd) ? options.cwd : undefined,
         command: nonEmptyString(leaf[COMMAND_KEY]),
         // Every profile-backed tab in Tabby is a terminal; other tab types have no shell to type into
-        acceptsCommand: !!profile,
+        acceptsCommand: !!profile && !tmux,
+        tmux,
     }
 }
 
@@ -230,7 +336,7 @@ export function resolveProfiles (token: TokenLike, lookup: (id: string) => Recor
             continue
         }
         const live = cloneJSON(current)
-        const savedCwd = nonEmptyString(leaf.profile.options?.cwd)
+        const savedCwd = isUsableCwd(leaf.profile.options?.cwd) ? leaf.profile.options.cwd : undefined
         leaf.profile = {
             ...live,
             options: {

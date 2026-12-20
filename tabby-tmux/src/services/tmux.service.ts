@@ -4,16 +4,19 @@ import * as path from 'path'
 import { execFile } from 'child_process'
 import { Injectable, NgZone } from '@angular/core'
 import { Observable, Subject, Subscription, debounceTime } from 'rxjs'
-import { AppService, BaseTabComponent, HostAppService, LogService, Logger, PartialProfile, Platform, Profile, ProfilesService, SplitTabComponent } from 'tabby-core'
+import { AppService, BaseTabComponent, ConfigService, HostAppService, LogService, Logger, PartialProfile, Platform, Profile, ProfilesService, SplitTabComponent } from 'tabby-core'
 import { SSHProfile, SSHSession, SSHTabComponent } from 'tabby-ssh'
 import {
     TmuxListResult,
+    checkedCommandError,
     decodeWslOutput,
+    isAutoRefreshPaused,
     parseTmuxListOutput,
     parseWslDistroList,
     resolveProfileTmuxSession,
     sshHostKey,
     tmuxAttachArgs,
+    tmuxCheckedShellCommand,
     tmuxCreateArgs,
     tmuxKillArgs,
     tmuxListArgs,
@@ -40,14 +43,26 @@ export interface TmuxHostState extends TmuxListResult {
     updatedAt: number
 }
 
+export interface TmuxRefreshOptions {
+    /** The user asked for it: hosts that are otherwise left alone are queried again */
+    manual?: boolean
+    /** Only this host, after something was done on it */
+    hostId?: string
+}
+
 interface ExecResult {
     stdout: string
     stderr: string
+    /** Only where the transport reports one (local and WSL, not SSH) */
+    exitCode?: number
 }
 
 interface LiveHost {
     host: TmuxHost
-    run: (tmuxArgs: string[]) => Promise<ExecResult>
+    /** @param checked the command prints nothing on success; see checkedCommandError() */
+    run: (tmuxArgs: string[], checked?: boolean) => Promise<ExecResult>
+    /** The SSH connection `run` goes through */
+    source?: SSHSession
     /** Profile for a new tab attached to `sessionName` */
     attachProfile: (sessionName: string) => PartialProfile<Profile>
 }
@@ -74,10 +89,14 @@ export class TmuxService {
     private states: TmuxHostState[] = []
     private refreshPromise: Promise<void> | null = null
     private localHosts: LiveHost[] = []
+    /** The SSH connection each listed state came from, by host id */
+    private sources = new Map<string, SSHSession>()
+    private watchers = 0
     private logger: Logger
 
     constructor (
         private app: AppService,
+        private config: ConfigService,
         private hostApp: HostAppService,
         private profiles: ProfilesService,
         private zone: NgZone,
@@ -87,7 +106,8 @@ export class TmuxService {
         // Outside the zone so an idle timer does not run change detection twice a minute
         this.zone.runOutsideAngular(() => {
             setInterval(() => {
-                if (this.discoverSSHHosts().length) {
+                // Only while a panel is on screen: nobody is looking at the result otherwise
+                if (this.watchers > 0 && this.discoverSSHHosts().length) {
                     this.refresh()
                 }
             }, POLL_INTERVAL_MS)
@@ -100,26 +120,59 @@ export class TmuxService {
         return this.states
     }
 
+    /** Off: nothing is asked of any host until the user presses Refresh or acts on a session */
+    get backgroundPolling (): boolean {
+        return this.config.store.tmux?.backgroundPolling !== false
+    }
+
     /**
-     * Queries every connected SSH host (over its existing connection), the running WSL distros
-     * and the local tmux. Never rejects; concurrent calls share one run.
+     * Tells the service that its data is on screen, which is what keeps the periodic refresh
+     * going. Returns the function that ends it.
      */
-    refresh (): Promise<void> {
-        if (!this.refreshPromise) {
-            this.refreshPromise = this.doRefresh()
-                .catch(error => this.logger.warn('Refresh failed', error))
-                .finally(() => {
-                    this.refreshPromise = null
-                    this.emitChanged()
-                })
+    watch (): () => void {
+        this.watchers++
+        let released = false
+        return () => {
+            if (!released) {
+                released = true
+                this.watchers--
+            }
         }
-        return this.refreshPromise
+    }
+
+    /**
+     * Queries the connected SSH hosts (over their existing connections), the running WSL distros
+     * and the local tmux. Never rejects; concurrent automatic calls share one run.
+     *
+     * Without options it is an automatic refresh: it does nothing when background polling is
+     * turned off and skips SSH hosts that answered "no tmux" or with an error, see
+     * isAutoRefreshPaused().
+     */
+    refresh (options: TmuxRefreshOptions = {}): Promise<void> {
+        const automatic = !options.manual && !options.hostId
+        if (automatic && !this.backgroundPolling) {
+            return Promise.resolve()
+        }
+        if (automatic && this.refreshPromise) {
+            return this.refreshPromise
+        }
+        const run: Promise<void> = (this.refreshPromise ?? Promise.resolve())
+            .then(() => this.doRefresh(options))
+            .catch(error => this.logger.warn('Refresh failed', error))
+            .finally(() => {
+                if (this.refreshPromise === run) {
+                    this.refreshPromise = null
+                }
+                this.emitChanged()
+            })
+        this.refreshPromise = run
+        return run
     }
 
     async createSession (hostId: string, name: string): Promise<string> {
         const sessionName = validateTmuxSessionName(name)
-        await this.runChecked(hostId, tmuxCreateArgs(sessionName))
-        this.refresh()
+        await this.runChecked(this.requireHost(hostId), tmuxCreateArgs(sessionName))
+        this.refresh({ hostId })
         return sessionName
     }
 
@@ -128,9 +181,9 @@ export class TmuxService {
         if (validName === sessionName) {
             return validName
         }
-        const host = this.requireHost(hostId)
+        const host = this.requireListedHost(hostId)
         const attachedTabs = this.findAttachedTabs(hostId, sessionName)
-        await this.runChecked(hostId, tmuxRenameArgs(sessionName, validName))
+        await this.runChecked(host, tmuxRenameArgs(sessionName, validName))
         // A tab attached to the session keeps the name in its profile and would re-create the
         // old name on its next reconnect or after a restart. Only the tab's own copy is replaced,
         // never the saved profile.
@@ -142,13 +195,13 @@ export class TmuxService {
                 options: { ...current.options, ...host.host.kind === 'ssh' ? { tmuxSession: validName } : { args: (target.options as any).args } },
             })
         }
-        this.refresh()
+        this.refresh({ hostId })
         return validName
     }
 
     async killSession (hostId: string, sessionName: string): Promise<void> {
-        await this.runChecked(hostId, tmuxKillArgs(sessionName))
-        this.refresh()
+        await this.runChecked(this.requireListedHost(hostId), tmuxKillArgs(sessionName))
+        this.refresh({ hostId })
     }
 
     /** Focuses the tab that is already attached to the session, or opens a new one */
@@ -161,7 +214,7 @@ export class TmuxService {
         const host = this.requireHost(hostId)
         await this.profiles.openNewTabForProfile(host.attachProfile(sessionName))
         // Give tmux a moment to register the new client before the "attached" flag is re-read
-        setTimeout(() => this.refresh(), 1500)
+        setTimeout(() => this.refresh({ hostId }), 1500)
     }
 
     isAttachedInTab (hostId: string, sessionName: string): boolean {
@@ -205,7 +258,10 @@ export class TmuxService {
                 continue
             }
             const id = this.hostIdForSSHProfile(tab.profile)
-            if (hosts.has(id)) {
+            // Two tabs with the same id are not necessarily on the same machine (load balancer,
+            // proxy command). The connection the listed sessions came from is the one to keep
+            // using; any other only stands in until the next refresh.
+            if (hosts.has(id) && this.sources.get(id) !== session) {
                 continue
             }
             const options = tab.profile.options
@@ -215,7 +271,8 @@ export class TmuxService {
             }
             hosts.set(id, {
                 host: { id, kind: 'ssh', label, detail: tab.profile.name },
-                run: args => this.execOverSSH(session, tmuxShellCommand(args)),
+                source: session,
+                run: (args, checked) => this.execOverSSH(session, checked ? tmuxCheckedShellCommand(args) : tmuxShellCommand(args)),
                 // The same profile with one option overridden. With "reuse session" on (the default)
                 // the new tab is another channel on the connection that is already open.
                 attachProfile: sessionName => {
@@ -301,29 +358,54 @@ export class TmuxService {
         return host
     }
 
-    /** For commands that print nothing on success: any output is the error */
-    private async runChecked (hostId: string, args: string[]): Promise<void> {
+    /**
+     * For kill and rename, which act on a session picked from the list: the list has to have
+     * come from the very connection the command is about to go through. Another tab that merely
+     * has the same address may be a different machine with a session of the same name.
+     */
+    private requireListedHost (hostId: string): LiveHost {
         const host = this.requireHost(hostId)
-        const result = await host.run(args)
-        const message = `${result.stderr}\n${result.stdout}`.split('\n').map(x => x.trim()).find(x => !!x)
+        if (host.host.kind === 'ssh' && this.sources.get(hostId) !== host.source) {
+            throw new Error('The connection this list came from is closed. Refresh the list and try again')
+        }
+        return host
+    }
+
+    /** For commands that print nothing on success */
+    private async runChecked (host: LiveHost, args: string[]): Promise<void> {
+        const message = checkedCommandError(await host.run(args, true))
         if (message) {
             throw new Error(message)
         }
     }
 
-    private async doRefresh (): Promise<void> {
+    private async doRefresh (options: TmuxRefreshOptions): Promise<void> {
         this.localHosts = await this.discoverLocalHosts()
         const hosts = this.liveHosts()
         const previous = this.states
-        this.states = hosts.map(({ host }) => {
+        const queried = hosts.filter(live => {
+            if (options.hostId) {
+                return live.host.id === options.hostId
+            }
+            const known = previous.find(x => x.host.id === live.host.id)
+            // A new connection to the same address gets one question of its own
+            const sameSource = this.sources.get(live.host.id) === live.source
+            if (options.manual === true || !known?.updatedAt || !sameSource) {
+                return true
+            }
+            return !isAutoRefreshPaused(live.host.kind, known.status)
+        })
+        this.states = hosts.map(live => {
+            const host = live.host
+            const loading = queried.includes(live)
             const known = previous.find(x => x.host.id === host.id)
             return known
-                ? { ...known, host, loading: true }
-                : { host, status: 'ok', sessions: [], loading: true, updatedAt: 0 }
+                ? { ...known, host, loading }
+                : { host, status: 'ok', sessions: [], loading, updatedAt: 0 }
         })
         this.emitChanged()
 
-        await Promise.all(hosts.map(async live => {
+        await Promise.all(queried.map(async live => {
             let result: TmuxListResult = { status: 'error', sessions: [] }
             try {
                 const output = await live.run(tmuxListArgs())
@@ -332,6 +414,9 @@ export class TmuxService {
                 result = { status: 'error', sessions: [], message: error?.message ?? String(error) }
             }
             result.sessions.sort((a, b) => b.lastActivity - a.lastActivity || a.name.localeCompare(b.name))
+            if (live.source) {
+                this.sources.set(live.host.id, live.source)
+            }
             this.states = this.states.map(x => x.host.id === live.host.id ? { ...result, host: live.host, loading: false, updatedAt: Date.now() } : x)
             this.emitChanged()
         }))
@@ -340,6 +425,11 @@ export class TmuxService {
     private dropVanishedSSHHosts (): void {
         const connected = new Set(this.discoverSSHHosts().map(x => x.host.id))
         const remaining = this.states.filter(x => x.host.kind !== 'ssh' || connected.has(x.host.id))
+        for (const id of [...this.sources.keys()]) {
+            if (!connected.has(id)) {
+                this.sources.delete(id)
+            }
+        }
         if (remaining.length !== this.states.length) {
             this.states = remaining
             this.emitChanged()
@@ -423,7 +513,8 @@ export class TmuxService {
                 // A non-zero exit is normal (no server running); the text tells the cases apart.
                 // wsl.exe reports its own errors in UTF-16 while tmux inside writes UTF-8.
                 const decode = (data: Buffer) => viaWsl ? decodeWslOutput(data) : data.toString('utf8')
-                resolve({ stdout: decode(stdout), stderr: decode(stderr), raw: stdout })
+                const code: unknown = (error as { code?: unknown } | null)?.code
+                resolve({ stdout: decode(stdout), stderr: decode(stderr), raw: stdout, exitCode: error ? typeof code === 'number' ? code : 1 : 0 })
             })
         })
     }

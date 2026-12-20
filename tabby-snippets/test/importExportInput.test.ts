@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { ImportError, mergeImport, parseImport, serializeSnippets } from '../src/core/importExport.ts'
-import { buildTerminalInput, isMultiline, trimCommand } from '../src/core/input.ts'
+import { buildTerminalInput, isMultiline, stripPasteMarkers, trimCommand } from '../src/core/input.ts'
 import { Snippet } from '../src/core/model.ts'
 
 const rejects = (value: unknown, pattern: RegExp) => {
@@ -167,5 +167,29 @@ describe('buildTerminalInput', () => {
         assert.ok(!isMultiline('a\n'))
         assert.ok(!isMultiline('a'))
         assert.equal(trimCommand('a \n\r\n'), 'a ')
+    })
+})
+
+describe('bracketed-paste markers inside the text', () => {
+    const ESC = '\x1b'
+    const START = `${ESC}[200~`
+    const END = `${ESC}[201~`
+
+    it('removes a marker that only forms once another one is taken out', () => {
+        const nested = `echo safe${ESC}[20${END}1~\nrm -rf x`
+        assert.equal(stripPasteMarkers(nested), 'echo safe\nrm -rf x')
+        assert.equal(buildTerminalInput(nested, { run: false, bracketedPaste: true }), `${START}echo safe\rrm -rf x${END}`)
+    })
+
+    it('handles deep nesting and both markers mixed', () => {
+        const deep = `a${ESC}[20${ESC}[20${END}1~1~b${ESC}[2${START}00~c${ESC}[20${START}1~d`
+        const stripped = stripPasteMarkers(deep)
+        assert.equal(stripped, 'abcd')
+        const sent = buildTerminalInput(deep, { run: true, bracketedPaste: true })
+        assert.equal(sent, `${START}abcd${END}\r`)
+    })
+
+    it('leaves text without markers alone', () => {
+        assert.equal(stripPasteMarkers(`${ESC}[31mred${ESC}[0m [201~`), `${ESC}[31mred${ESC}[0m [201~`)
     })
 })

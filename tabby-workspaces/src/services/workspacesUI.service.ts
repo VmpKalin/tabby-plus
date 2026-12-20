@@ -3,7 +3,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import { AppService, NotificationsService, PlatformService, SelectorOption, SelectorService, TranslateService } from 'tabby-core'
 
 import { describeToken } from '../model/tokens'
-import { SavedWorkspace, countPanes, findByName, uniqueName } from '../model/workspaces'
+import { SavedWorkspace, countCommands, countPanes, findByName, uniqueName } from '../model/workspaces'
 import { EditWorkspaceModalComponent } from '../components/editWorkspaceModal.component'
 import { ParkedTabsModalComponent } from '../components/parkedTabsModal.component'
 import { SaveWorkspaceModalComponent, SaveWorkspaceRequest } from '../components/saveWorkspaceModal.component'
@@ -176,10 +176,14 @@ export class WorkspacesUIService {
     }
 
     describe (workspace: SavedWorkspace): string {
-        const summary = this.translate.instant('{tabs} tabs, {panes} panes', {
+        let summary: string = this.translate.instant('{tabs} tabs, {panes} panes', {
             tabs: workspace.tabs.length,
             panes: countPanes(workspace),
         })
+        const commands = countCommands(workspace)
+        if (commands) {
+            summary += ', ' + this.translate.instant('runs {commands} command(s)', { commands })
+        }
         const titles = workspace.tabs.map(x => describeToken(x).title).join(', ')
         return `${summary}: ${titles}`
     }

@@ -48,6 +48,7 @@ export class TmuxSwitcherSource extends SwitcherSourceProvider {
         return items
     }
 
+    /** An automatic refresh: skipped when background polling is off, and for hosts without tmux */
     refresh (): void {
         this.tmux.refresh()
     }

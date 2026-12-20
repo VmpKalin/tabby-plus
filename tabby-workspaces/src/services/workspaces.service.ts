@@ -1,10 +1,11 @@
 import { randomUUID } from 'crypto'
 import { Injectable } from '@angular/core'
-import { Observable, Subject } from 'rxjs'
+import { Observable, Subject, Subscription } from 'rxjs'
 import { AppService, BaseTabComponent, ConfigService, NotificationsService, ProfilesService, SplitTabComponent, TabRecoveryService, TranslateService } from 'tabby-core'
 import { BaseTerminalTabComponent } from 'tabby-terminal'
 
-import { COMMAND_KEY, TokenLike, cloneJSON, collectLeaves, resolveProfiles, sanitizeToken } from '../model/tokens'
+import { StartupWatch, commandForDisplay, decideStartup, isUserInput } from '../model/startup'
+import { COMMAND_KEY, TokenLike, attachesTmux, cloneJSON, collectLeaves, resolveProfiles, sanitizeToken } from '../model/tokens'
 import { RenameError, SavedWorkspace, createWorkspace, overwriteWorkspace, parseWorkspaces, removeWorkspace, renameWorkspace, upsertWorkspace } from '../model/workspaces'
 import { ParkedTabsService } from './parkedTabs.service'
 import { waitUntilStarted } from './tabStart'
@@ -16,15 +17,6 @@ export interface CaptureResult {
     /** Tabs that cannot be saved because their type has no recovery support (e.g. Settings) */
     skipped: number
 }
-
-/** How long to wait for a pane's shell (connection, 2FA…) before giving up on its start-up command */
-const COMMAND_TIMEOUT = 120000
-
-/** A shell is considered ready for input once its output has been quiet for this long */
-const PROMPT_QUIET_TIME = 400
-
-/** …or, if it prints nothing at all, this long after the session opened */
-const SILENT_SHELL_DELAY = 3000
 
 @Injectable({ providedIn: 'root' })
 export class WorkspacesService {
@@ -238,7 +230,9 @@ export class WorkspacesService {
         }
         panes.forEach((pane, index) => {
             const command = leaves[index]?.[COMMAND_KEY]
-            if (typeof command === 'string' && command.trim() && pane instanceof BaseTerminalTabComponent) {
+            // Not into a tmux client: the text would go to whatever runs in the attached session.
+            // Checked on the profile the pane really got, which can differ from the saved one.
+            if (typeof command === 'string' && command.trim() && pane instanceof BaseTerminalTabComponent && !attachesTmux(pane.profile)) {
                 this.typeWhenReady(pane, command)
             }
         })
@@ -246,44 +240,55 @@ export class WorkspacesService {
 
     /**
      * Types the command once the pane's shell is there. There is no "prompt is ready"
-     * signal, so wait until the session is open and its output has settled.
+     * signal, so wait until the session is open and its output has settled - see
+     * decideStartup() for when that is, and for when the command is not typed at all.
      */
     private typeWhenReady (pane: BaseTerminalTabComponent<any>, command: string): void {
-        let started = Date.now()
-        let lastOutput: number|null = null
-        let openSince: number|null = null
+        const watch: StartupWatch = { since: Date.now(), startedAt: null, openSince: null, lastOutput: null, userInput: false }
 
         const subscription = pane.output$.subscribe(() => {
-            lastOutput = Date.now()
+            watch.lastOutput = Date.now()
         })
+        let inputSubscription: Subscription|null = null
         let timer: any = null
         const stop = () => {
             clearInterval(timer)
             subscription.unsubscribe()
+            inputSubscription?.unsubscribe()
         }
         timer = setInterval(() => {
             const now = Date.now()
-            if (!pane.session) {
-                // Not started yet (the tab has never been shown): that may take arbitrarily long
-                started = now
+            if (!inputSubscription && pane.frontend) {
+                // Keys only: text pasted or sent by another plugin does not pass through here
+                inputSubscription = pane.frontend.input$.subscribe(data => {
+                    if (isUserInput(data.toString('binary'))) {
+                        watch.userInput = true
+                    }
+                })
+            }
+            if (pane.session) {
+                watch.startedAt ??= now
+                if (pane.session.open) {
+                    watch.openSince ??= now
+                } else {
+                    watch.openSince = null
+                    watch.lastOutput = null
+                }
+            }
+            const decision = decideStartup(watch, now)
+            if (decision === 'wait') {
                 return
             }
-            if (now - started > COMMAND_TIMEOUT) {
-                stop()
-                return
-            }
-            if (!pane.session.open) {
-                openSince = null
-                lastOutput = null
-                return
-            }
-            openSince ??= now
-            const ready = lastOutput !== null
-                ? now - lastOutput >= PROMPT_QUIET_TIME
-                : now - openSince >= SILENT_SHELL_DELAY
-            if (ready) {
-                stop()
+            stop()
+            if (decision === 'type') {
                 pane.sendInput(command + '\r')
+            } else {
+                this.notifications.info(
+                    this.translate.instant(decision === 'user-input'
+                        ? 'Start-up command not typed: you were already typing in "{title}"'
+                        : 'Start-up command not typed: "{title}" was not ready in time', { title: pane.title }),
+                    commandForDisplay(command),
+                )
             }
         }, 200)
         pane.destroyed$.subscribe(stop)

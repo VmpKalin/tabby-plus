@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { showsCollapsed, toggled, lateDefaults } from '../src/state'
+import { boundCombinations, showsCollapsed, toggled, lateDefaults } from '../src/state'
 
 test('toggling an expanded side column collapses it and keeps its side', () => {
     assert.deepEqual(toggled({ tabsLocation: 'right', collapsed: false }), { tabsLocation: 'right', collapsed: true })
@@ -25,4 +25,25 @@ test('late defaults fill only hotkeys that are saved as unbound', () => {
     const current = { a: [], b: ['Ctrl-X'], c: [], d: [] }
     const defaults = { a: ['Ctrl-A'], b: ['Ctrl-B'], c: [], e: ['Ctrl-E'] }
     assert.deepEqual(lateDefaults(current, defaults, ['a', 'b', 'c', 'd', 'e']), { a: ['Ctrl-A'] })
+})
+
+test('a late default is skipped when its key combination already belongs to another action', () => {
+    const defaults = { a: ['Ctrl-Shift-M'], b: ['Ctrl-Shift-I'], c: ['Ctrl-Shift-U'] }
+    // bound by the user to something else, in another letter case
+    assert.deepEqual(lateDefaults({ a: [], b: [], c: [], other: ['ctrl-shift-m'] }, defaults, ['a', 'b', 'c']), { b: ['Ctrl-Shift-I'], c: ['Ctrl-Shift-U'] })
+    // as a single string, as an explicit one-stroke sequence, and inside a group
+    assert.deepEqual(lateDefaults({ a: [], b: [], c: [], other: 'Ctrl-Shift-M' }, defaults, ['a']), {})
+    assert.deepEqual(lateDefaults({ a: [], b: [], c: [], other: [['Ctrl-Shift-I']] }, defaults, ['a', 'b']), { a: ['Ctrl-Shift-M'] })
+    assert.deepEqual(lateDefaults({ a: [], b: [], c: [], profile: { 'ssh:x': ['Ctrl-Shift-U'] } }, defaults, ['c']), {})
+    // a two-stroke sequence that merely starts with the same keys is a different combination
+    assert.deepEqual(lateDefaults({ a: [], other: [['Ctrl-Shift-M', 'X']] }, defaults, ['a']), { a: ['Ctrl-Shift-M'] })
+})
+
+test('two late defaults with the same combination do not both get it', () => {
+    assert.deepEqual(lateDefaults({ a: [], b: [] }, { a: ['Ctrl-K'], b: ['Ctrl-K'] }, ['a', 'b']), { a: ['Ctrl-K'] })
+})
+
+test('boundCombinations lists what is bound and to which action', () => {
+    const bound = boundCombinations({ a: ['Ctrl-A', ['Ctrl-K', 'Ctrl-A']], b: [], c: 'Alt-C', group: { d: ['Ctrl-D'] }, junk: 5 })
+    assert.deepEqual([...bound], [['ctrl-a', 'a'], ['ctrl-k ctrl-a', 'a'], ['alt-c', 'c'], ['ctrl-d', 'group.d']])
 })

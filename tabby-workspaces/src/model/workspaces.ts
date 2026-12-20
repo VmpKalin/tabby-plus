@@ -2,7 +2,7 @@
  * Saved workspaces as they are kept in the config file (`workspaces.saved`).
  * Pure: no Angular or tabby-* imports.
  */
-import { TokenLike, collectLeaves, isPlainObject, sanitizeToken } from './tokens'
+import { TokenLike, collectLeaves, describeLeaf, isPlainObject, sanitizeToken } from './tokens'
 
 export interface SavedWorkspace {
     id: string
@@ -139,4 +139,15 @@ export function overwriteWorkspace (list: SavedWorkspace[], id: string, tabs: un
 
 export function countPanes (workspace: SavedWorkspace): number {
     return workspace.tabs.reduce((n, tab) => n + collectLeaves(tab).filter(x => !!x).length, 0)
+}
+
+/** How many start-up commands opening the workspace will type: panes that have one and can take it */
+export function countCommands (workspace: SavedWorkspace): number {
+    return workspace.tabs.reduce((n, tab) => n + collectLeaves(tab).filter(x => {
+        if (!x) {
+            return false
+        }
+        const pane = describeLeaf(x)
+        return pane.acceptsCommand && !!pane.command
+    }).length, 0)
 }

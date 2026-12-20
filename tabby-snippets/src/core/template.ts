@@ -58,6 +58,32 @@ export class MissingValuesError extends Error {
 
 export const SECRET_MASK = '••••••••'
 
+/**
+ * A variable called `password`, `api_token` or `otp` is treated as secret even without the `!`:
+ * its value is not remembered and it is typed into a masked field. Deliberately broad (`key`
+ * also catches `keyspace`): the cost of a false match is retyping a value.
+ */
+const SECRET_NAME = /pass|secret|token|key|otp|pwd/i
+
+export function isSecretName (name: string): boolean {
+    return SECRET_NAME.test(name)
+}
+
+// Tab is ordinary text at a prompt; everything else in the C0 range (line breaks, ESC, ^C...) and DEL acts on the terminal
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\x00-\x08\x0a-\x1f\x7f]/
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS_NOT_NEWLINE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g
+
+export function hasControlCharacters (value: string): boolean {
+    return CONTROL_CHARACTERS.test(value)
+}
+
+/** For the preview: control characters as their visible pictures (ESC as `␛`), every kind of line break as one */
+export function showControlCharacters (text: string): string {
+    return text.replace(/\r\n?/g, '\n').replace(CONTROL_CHARACTERS_NOT_NEWLINE, x => x === '\x7f' ? '\u2421' : String.fromCharCode(0x2400 + x.charCodeAt(0)))
+}
+
 const OPEN = '{{'
 const CLOSE = '}}'
 
@@ -157,8 +183,11 @@ function collectVariables (occurrences: Occurrence[], errors: TemplateError[]): 
             })
         }
         // Secret wins: `{{!token}} ... {{token}}` must never turn the value into a remembered text field
-        const secret = all.some(x => x.secret)
-        if (secret && defining) {
+        const marked = all.some(x => x.secret)
+        // By its name alone only when it would be a plain text field: a default or a choice
+        // list is in the snippet's text already (never remembered either way, see rememberableValues)
+        const secret = marked || !all[0].builtin && !defining && isSecretName(name)
+        if (marked && defining) {
             errors.push({
                 code: 'secret-default',
                 message: `{{${name}}} is secret elsewhere in this snippet, so ${defining.raw} can't give it a default or a choice list`,
@@ -329,7 +358,12 @@ export function planVariables (
     const prompt: VariableSpec[] = []
     for (const variable of variables) {
         if (variable.kind === 'builtin') {
-            const fromTab = builtins[variable.name]
+            let fromTab = builtins[variable.name]
+            // The directory is reported by whatever runs in the terminal (OSC 7, the remote shell).
+            // A path with a line break or an escape sequence in it is not sent, it is asked for.
+            if (variable.name === '@cwd' && fromTab && hasControlCharacters(fromTab)) {
+                fromTab = null
+            }
             // An empty answer (nothing on the clipboard) counts as no answer
             const resolved = fromTab ? fromTab : variable.defaultValue
             if (resolved) {
@@ -341,7 +375,7 @@ export function planVariables (
             continue
         }
         prompt.push(variable)
-        const last = remembered[variable.name]
+        const last = isSecretName(variable.name) ? undefined : remembered[variable.name]
         if (variable.kind === 'secret') {
             values[variable.name] = ''
         } else if (variable.kind === 'choice') {
@@ -353,12 +387,39 @@ export function planVariables (
     return { values, prompt }
 }
 
-/** The subset of values that may be kept for next time: no secrets, nothing taken from the tab */
+// eslint-disable-next-line @typescript-eslint/no-type-alias
+/** Letters, digits and what paths, host names and user names are normally made of; no spaces or shell syntax */
+const PLAIN_VALUE = /^[\p{L}\p{N}_@%+=:,./~-]*$/u
+
+export type BuiltinNotice = 'control-characters'|'run-clipboard'|'shell-characters'
+
+/**
+ * Whether values filled in from the terminal or the clipboard have to be shown before they are
+ * sent, even though there is nothing to ask: a clipboard that is about to be run (each of its
+ * lines is a command), or any filled-in value carrying line breaks or other control characters.
+ */
+export function builtinNotice (variables: VariableSpec[], values: Record<string, string|undefined>, action: 'insert'|'run'): BuiltinNotice|null {
+    const builtins = variables.filter(x => x.kind === 'builtin')
+    if (builtins.some(x => hasControlCharacters(values[x.name] ?? ''))) {
+        return 'control-characters'
+    }
+    if (action === 'run' && builtins.some(x => x.name === '@clipboard')) {
+        return 'run-clipboard'
+    }
+    // What the tab reports about itself (directory, host, user) comes from the remote side and is
+    // placed into the command unquoted: anything that is more than a plain path or name is shown first
+    if (builtins.some(x => x.name !== '@clipboard' && !PLAIN_VALUE.test(values[x.name] ?? ''))) {
+        return 'shell-characters'
+    }
+    return null
+}
+
+/** The subset of values that may be kept for next time: no secrets (marked or by name), nothing taken from the tab */
 export function rememberableValues (variables: VariableSpec[], values: Record<string, string|undefined>): Record<string, string> {
     const result: Record<string, string> = {}
     for (const variable of variables) {
         const value = values[variable.name]
-        if ((variable.kind === 'text' || variable.kind === 'choice') && typeof value === 'string') {
+        if ((variable.kind === 'text' || variable.kind === 'choice') && !isSecretName(variable.name) && typeof value === 'string') {
             result[variable.name] = value
         }
     }

@@ -37,10 +37,10 @@
         span.me-3(*ngIf='alternateAction === "insert"', translate) Insert
         span.me-3(*ngIf='alternateAction === "run"', translate) Run
         span.text-warning.me-3(*ngIf='!hasTerminal', translate) No terminal is focused
-        span.text-warning.me-3(*ngIf='allPanesCount > 1')
+        span.text-warning.me-3(*ngIf='targetCount > 1')
             i.fas.fa-fw.fa-table-columns.me-1
             span(
-                translate='Goes to all {count} panes of this tab',
-                [translateParams]='{count: allPanesCount}'
+                translate='Goes to {count} panes of this tab',
+                [translateParams]='{count: targetCount}'
             )
         a.ms-auto((click)='manage()', translate) Manage snippets

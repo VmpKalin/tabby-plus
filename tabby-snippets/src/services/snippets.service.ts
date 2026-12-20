@@ -8,7 +8,7 @@ import { SettingsTabComponent } from 'tabby-settings'
 import { Snippet, SnippetAction, sanitizeGroupNames, sanitizeSnippets } from '../core/model'
 import { TerminalContext } from '../core/scope'
 import { ScopeMode } from '../core/search'
-import { MissingValuesError, parseTemplate, planVariables, rememberableValues, renderTemplate } from '../core/template'
+import { MissingValuesError, builtinNotice, isSecretName, parseTemplate, planVariables, rememberableValues, renderTemplate } from '../core/template'
 import { buildTerminalInput, isMultiline } from '../core/input'
 import { SnippetPickerModalComponent, SnippetPickerResult } from '../components/snippetPickerModal.component'
 import { SnippetVariablesModalComponent, SnippetVariablesResult } from '../components/snippetVariablesModal.component'
@@ -92,6 +92,21 @@ export class SnippetsService {
     }
 
     /**
+     * The terminals a snippet sent to `tab` ends up in. The one place that decides it, so what
+     * the picker announces and what send() does cannot drift apart.
+     */
+    getTargets (tab: TerminalTab): TerminalTab[] {
+        let targets: TerminalTab[] = []
+        if (this.config.store.snippets.sendToAllPanes) {
+            targets = this.getTerminalPanes(tab)
+        } else {
+            // Honours the split tab's own "focus all panes" broadcast mode
+            tab.forEachFocusedTerminalPane(x => targets.push(x))
+        }
+        return targets.filter(x => x.session?.open)
+    }
+
+    /**
      * Read off the tab's profile, without importing the protocol plugins: for SSH and Telnet
      * the profile's host, for a local shell this machine. A session that hopped elsewhere by
      * itself (ssh typed into a local shell) is not seen.
@@ -139,7 +154,7 @@ export class SnippetsService {
             instance.scopeMode = this.scopeMode
             instance.defaultAction = this.defaultAction
             instance.hasTerminal = !!tab
-            instance.allPanesCount = tab && this.config.store.snippets.sendToAllPanes ? this.getTerminalPanes(tab).length : 0
+            instance.targetCount = tab ? this.getTargets(tab).length : 0
             result = await modal.result.catch(() => null)
         } finally {
             this.pickerOpen = false
@@ -175,7 +190,9 @@ export class SnippetsService {
         const plan = planVariables(template.variables, builtins, remember ? this.loadLastValues()[snippet.id] : {})
         let values = plan.values
 
-        if (plan.prompt.length) {
+        // Nothing to ask, but something taken from the terminal or the clipboard that has to be seen first
+        const notice = builtinNotice(template.variables, plan.values, action)
+        if (plan.prompt.length || notice) {
             const modal = this.ngbModal.open(SnippetVariablesModalComponent)
             const instance: SnippetVariablesModalComponent = modal.componentInstance
             instance.snippet = snippet
@@ -183,6 +200,7 @@ export class SnippetsService {
             instance.variables = plan.prompt
             instance.values = { ...plan.values }
             instance.action = action
+            instance.notice = notice
             const result: SnippetVariablesResult|null = await modal.result.catch(() => null)
             if (!result) {
                 this.refocus(tab)
@@ -214,14 +232,7 @@ export class SnippetsService {
 
     /** Feeds ready text to the terminal(s) as input; nothing is echoed or logged by the plugin */
     async send (text: string, action: SnippetAction, tab: TerminalTab): Promise<void> {
-        let targets: TerminalTab[] = []
-        if (this.config.store.snippets.sendToAllPanes) {
-            targets = this.getTerminalPanes(tab)
-        } else {
-            // Honours the split tab's own "focus all panes" broadcast mode
-            tab.forEachFocusedTerminalPane(x => targets.push(x))
-        }
-        targets = targets.filter(x => x.session?.open)
+        const targets = this.getTargets(tab)
         if (!targets.length) {
             this.notifications.error(this.translate.instant('Snippet was not sent: the terminal session is not running'))
             return
@@ -292,12 +303,23 @@ export class SnippetsService {
     /**
      * Last-used values are window state rather than settings: kept in localStorage like the
      * recent-profiles list, so using a snippet doesn't rewrite (and sync) the config file.
-     * Secrets never get here, see rememberableValues().
+     * Secrets never get here, see rememberableValues(). Values stored by a version that did not
+     * yet treat names like `password` as secret are dropped on the way in and are gone from the
+     * storage with the next write.
      */
     private loadLastValues (): Record<string, Record<string, string>|undefined> {
         try {
             const parsed = JSON.parse(window.localStorage[LAST_VALUES_KEY] ?? '{}')
-            return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : {}
+            if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+                return {}
+            }
+            const result: Record<string, Record<string, string>|undefined> = {}
+            for (const [id, values] of Object.entries(parsed)) {
+                if (typeof values === 'object' && values !== null && !Array.isArray(values)) {
+                    result[id] = Object.fromEntries(Object.entries(values as Record<string, string>).filter(([name]) => !isSecretName(name)))
+                }
+            }
+            return result
         } catch {
             return {}
         }

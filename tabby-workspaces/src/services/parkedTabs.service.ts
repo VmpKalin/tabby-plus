@@ -1,10 +1,10 @@
 import { randomUUID } from 'crypto'
 import { Inject, Injectable, NgZone } from '@angular/core'
 import { Observable, Subject, debounceTime, filter, takeUntil } from 'rxjs'
-import { AppService, BaseTabComponent, BOOTSTRAP_DATA, BootstrapData, ConfigService, HostWindowService, Logger, LogService, NotificationsService, TabRecoveryService, TabsService, TranslateService } from 'tabby-core'
+import { AppService, BaseTabComponent, BOOTSTRAP_DATA, BootstrapData, ConfigService, HostWindowService, Logger, LogService, NotificationsService, ProfilesService, TabRecoveryService, TabsService, TranslateService } from 'tabby-core'
 
 import { ParkedRecord, ParkedSummary, addRecord, applyToken, deserializeParked, markActivity, newRecord, patchRecord, removeRecord, serializeParked, summarize, toolbarIconHTML } from '../model/parked'
-import { cloneJSON } from '../model/tokens'
+import { cloneJSON, restoreStripped } from '../model/tokens'
 import { waitUntilStarted } from './tabStart'
 
 /** Same place core keeps `tabsRecovery`: per-machine state, not configuration */
@@ -54,6 +54,7 @@ export class ParkedTabsService {
         private translate: TranslateService,
         private zone: NgZone,
         private hostWindow: HostWindowService,
+        private profiles: ProfilesService,
         log: LogService,
         @Inject(BOOTSTRAP_DATA) private bootstrapData: BootstrapData,
     ) {
@@ -125,7 +126,7 @@ export class ParkedTabsService {
             this.forget(id)
             this.app.addTabRaw(tab)
         }
-        this.persist()
+        this.persist(true)
         return tab
     }
 
@@ -149,10 +150,11 @@ export class ParkedTabsService {
             }
             // destroyed$ takes it off the list
             tab.destroy()
+            this.persist(true)
             return true
         }
         this.forget(id)
-        this.persist()
+        this.persist(true)
         return true
     }
 
@@ -255,21 +257,30 @@ export class ParkedTabsService {
         this.persist()
     }
 
-    private canPersist (): boolean {
-        return this.bootstrapData.isMainWindow && !!this.config.store.recoverTabs
-    }
-
     /**
      * Writes the list for the next start. Like core's own tab recovery this only happens
      * in the main window, only when "recover tabs" is on, and not while core is tearing the
      * window down (`tabRecovery.enabled` is false then) - `force` is for the one write made
-     * just before that.
+     * just before that, and for the ones that follow the user taking an entry off the list:
+     * what was removed must not stay behind in the storage.
      */
     private persist (force = false): void {
-        if (!this.canPersist() || !force && !this.tabRecovery.enabled) {
+        if (!this.bootstrapData.isMainWindow) {
             return
         }
         try {
+            if (!this.config.store.recoverTabs) {
+                // Nothing would read it back; restore() throws it away on the next start anyway
+                window.localStorage.removeItem(STORAGE_KEY)
+                return
+            }
+            if (!force && !this.tabRecovery.enabled) {
+                return
+            }
+            if (!this.records.some(x => x.token)) {
+                window.localStorage.removeItem(STORAGE_KEY)
+                return
+            }
             window.localStorage[STORAGE_KEY] = serializeParked(this.records)
         } catch (error) {
             this.logger.warn('Could not save parked tabs:', error)
@@ -286,9 +297,12 @@ export class ParkedTabsService {
         }
         const restored = deserializeParked(window.localStorage[STORAGE_KEY], Date.now())
         if (!restored.length) {
+            window.localStorage.removeItem(STORAGE_KEY)
             return
         }
         this.setRecords([...restored, ...this.records])
+        // Rewritten at once: an entry stored by an earlier version may still hold a profile's secrets
+        this.persist(true)
 
         if (this.config.store.workspaces.restoreParkedEagerly) {
             await this.app.ready$.toPromise()
@@ -349,7 +363,10 @@ export class ParkedTabsService {
         if (!record.token) {
             return null
         }
-        const params = await this.tabRecovery.recoverTab(cloneJSON(record.token))
+        // The stored token has no credentials or login scripts; they come from the profile as it is now
+        const profiles: { id?: string }[] = await this.profiles.getProfiles().catch(() => [])
+        const token = restoreStripped(record.token, id => profiles.find(x => x.id === id))
+        const params = await this.tabRecovery.recoverTab(token)
         return params ? this.tabsService.create(params) : null
     }
 }
