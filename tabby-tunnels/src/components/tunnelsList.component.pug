@@ -1,0 +1,35 @@
+.list-group.list-group-light
+    .list-group-item.d-flex.align-items-start(*ngFor='let row of rows; trackBy: trackById')
+        toggle.me-3.mt-1(
+            [ngModel]='row.active',
+            (ngModelChange)='toggle(row, $event)',
+            [title]='(row.active ? "Stop the tunnel" : "Start the tunnel")|translate'
+        )
+
+        .details.me-auto
+            .d-flex.align-items-center
+                strong.text-truncate {{row.tunnel.name}}
+                span.badge.ms-2([ngClass]='row.badge') {{row.label|translate}}
+                i.fas.fa-fw.fa-globe.text-warning.ms-2(*ngIf='row.exposure', [title]='row.exposure')
+            .text-muted.small.text-truncate
+                span {{row.route}}
+                span(*ngIf='row.profileName') &nbsp;· {{row.profileName}}
+                span(*ngIf='!compact') &nbsp;· {{row.type|translate}}
+            .text-muted.small.text-truncate(*ngIf='row.tunnel.description && !compact') {{row.tunnel.description}}
+            .text-danger.small.reason(*ngIf='row.error') {{row.error}}
+            .text-muted.small(*ngFor='let note of row.notes') {{note}}
+            .small(*ngIf='row.log')
+                a.text-muted(href='#', (click)='$event.preventDefault(); toggleLog(row)')
+                    span(*ngIf='!expanded.has(row.tunnel.id)', translate) Show connection log
+                    span(*ngIf='expanded.has(row.tunnel.id)', translate) Hide connection log
+                pre.log.mt-1.mb-0(*ngIf='expanded.has(row.tunnel.id)') {{row.log}}
+
+        .d-flex.flex-shrink-0.align-items-center.ms-2
+            button.btn.btn-sm.btn-secondary((click)='copy(row)', [title]='row.addressTitle')
+                i.fas.fa-fw.fa-copy
+                span.ms-1 {{row.address}}
+            ng-container(*ngIf='!compact')
+                button.btn.btn-sm.btn-link.ms-1((click)='edit.emit(row.tunnel)', [title]='"Edit"|translate')
+                    i.fas.fa-fw.fa-pen
+                button.btn.btn-sm.btn-link.text-danger((click)='remove(row)', [title]='"Delete"|translate')
+                    i.fas.fa-fw.fa-trash

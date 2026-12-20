@@ -1,0 +1,105 @@
+.modal-header
+    h3.m-0(*ngIf='isNew', translate) New tunnel
+    h3.m-0(*ngIf='!isNew') {{tunnel.name}}
+
+.modal-body
+    .alert.alert-info(*ngIf='running', translate) This tunnel is on. Saving stops it; switch it on again to use the new settings.
+
+    .mb-3
+        label.form-label(translate) Name
+        input.form-control(
+            type='text',
+            autofocus,
+            maxlength='100',
+            placeholder='Postgres on staging',
+            [(ngModel)]='tunnel.name',
+            (ngModelChange)='validate()'
+        )
+
+    .mb-3
+        label.form-label(translate) SSH profile
+        select.form-select([(ngModel)]='tunnel.profileId', (ngModelChange)='validate()')
+            option(value='', disabled, translate) Choose a profile
+            option(*ngFor='let profile of profiles', [value]='profile.id') {{profile.name}}
+        .form-text.text-muted(translate) The profile's jump hosts, keys and saved password are used. Nothing secret is stored with the tunnel.
+
+    .mb-3
+        label.form-label(translate) Type
+        div
+            .btn-group
+                button.btn.btn-secondary(
+                    *ngFor='let item of types',
+                    type='button',
+                    [class.active]='tunnel.type === item.type',
+                    (click)='setType(item.type)'
+                ) {{item.label|translate}}
+
+    .row.mb-3
+        .col-8
+            label.form-label {{listenLabel|translate}}
+            input.form-control(
+                type='text',
+                spellcheck='false',
+                placeholder='127.0.0.1',
+                [(ngModel)]='tunnel.bindAddress',
+                (ngModelChange)='validate()'
+            )
+        .col-4
+            label.form-label(translate) Port
+            input.form-control(
+                type='number',
+                min='0',
+                max='65535',
+                [(ngModel)]='tunnel.listenPort',
+                (ngModelChange)='validate()'
+            )
+
+    .alert.alert-warning(*ngIf='exposed')
+        .mb-2
+            i.fas.fa-fw.fa-exclamation-triangle.me-1
+            span(translate) This address is not loopback. Use 127.0.0.1 unless other machines must connect.
+        checkbox(
+            [(ngModel)]='tunnel.allowNonLoopback',
+            (ngModelChange)='validate()',
+            [text]='"Allow connections from other machines"|translate'
+        )
+
+    .row.mb-3(*ngIf='tunnel.type !== "Dynamic"')
+        .col-8
+            label.form-label {{targetLabel|translate}}
+            input.form-control(
+                type='text',
+                spellcheck='false',
+                placeholder='db.internal',
+                [(ngModel)]='tunnel.targetHost',
+                (ngModelChange)='validate()'
+            )
+        .col-4
+            label.form-label(translate) Port
+            input.form-control(
+                type='number',
+                min='1',
+                max='65535',
+                [(ngModel)]='tunnel.targetPort',
+                (ngModelChange)='validate()'
+            )
+
+    .mb-3
+        label.form-label(translate) Description
+        input.form-control(type='text', maxlength='500', [(ngModel)]='tunnel.description')
+
+    .mb-3
+        checkbox([(ngModel)]='tunnel.autoStart', [text]='"Start when the app starts"|translate')
+        .form-text.text-muted(translate) A password or one-time code prompt then appears at launch if the profile needs one.
+    .mb-3
+        checkbox([(ngModel)]='tunnel.autoReconnect', [text]='"Reconnect when the connection drops"|translate')
+        .form-text.text-muted(translate) Waits longer after each attempt and gives up after the number of attempts in the settings. Never retried after a failed login or a host key problem.
+
+    .text-muted.small.mb-2(*ngIf='summary') {{summary}}
+    .text-warning.small(*ngFor='let issue of warnings') {{issue.message|translate}}
+    ng-container(*ngIf='touched')
+        .text-danger.small(*ngFor='let issue of errors') {{issue.message|translate}}
+
+.modal-footer
+    button.btn.btn-primary((click)='save()', translate) Save
+    button.btn.btn-secondary((click)='cancel()', translate) Cancel

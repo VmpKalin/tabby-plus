@@ -76,3 +76,6 @@ export { SFTPFile, SFTPSession } from './session/sftp'
 export { SFTPPanelComponent, SSHTabComponent }
 export { PasswordStorageService } from './services/passwordStorage.service'
 export { SSHSession, KeyboardInteractivePrompt } from './session/ssh'
+// For plugins that run port forwards without a tab (tabby-tunnels)
+export { ForwardedPort } from './session/forwards'
+export { describeSSHError, formatSSHError } from './session/errors'

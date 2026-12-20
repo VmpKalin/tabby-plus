@@ -175,6 +175,14 @@ export class SSHSession {
      * no agent forwarding. The user can still type a password.
      */
     private hostKeyChangedUnverified = false
+    /**
+     * Set before start(): a server whose key differs from the one on record is refused during host
+     * key verification even when verification is switched off in the settings. For connections
+     * nobody watches (port forwards without a terminal). Off by default.
+     */
+    refuseChangedHostKey = false
+    /** The connection was made although the server's key is not the one on record (verification is off) */
+    get hostKeyChanged (): boolean { return this.hostKeyChangedUnverified }
     /** A shell of this connection asked for X11 forwarding, so the server may open X11 channels */
     private x11Requested = false
     private authCancelled = false
@@ -748,6 +756,10 @@ export class SSHSession {
             this.emitServiceMessage(message.level === 'error' ? colors.black.bgRed(' ! ') + ' ' + colors.red(message.text) : message.text)
         }
         this.hostKeyChangedUnverified = verdict.accepted && verdict.changedKeyUnverified
+        if (this.hostKeyChangedUnverified && this.refuseChangedHostKey) {
+            this.emitServiceMessage(colors.black.bgRed(' ! ') + ' ' + colors.red(this.translate.instant(_('The host key has changed: this connection does not continue without verification. Connection blocked.'))))
+            return false
+        }
         return verdict.accepted
     }
 

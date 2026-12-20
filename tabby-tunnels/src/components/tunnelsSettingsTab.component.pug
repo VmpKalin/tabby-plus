@@ -1,0 +1,72 @@
+h3.mb-3(translate) Tunnels
+
+.d-flex.align-items-center.mb-3
+    .text-muted.me-auto(translate) Saved SSH port forwards with an on/off switch. They run without a terminal tab and use the SSH profile's own keys, passwords and jump hosts.
+    button.btn.btn-primary.flex-shrink-0.ms-3((click)='newTunnel()')
+        i.fas.fa-fw.fa-plus
+        span(translate) New tunnel
+
+.text-center.text-muted.my-5(*ngIf='!count')
+    i.fas.fa-exchange-alt.fa-3x.m-3
+    h4.m-3(translate) No tunnels yet
+    .m-3(translate) For example: Postgres on staging through the bastion, on localhost:15432.
+
+tunnels-list(*ngIf='count', (edit)='edit($event)')
+
+ng-container(*ngIf='suggestions.length')
+    h4.mt-4(translate) Forwards defined on SSH profiles
+    .text-muted.mb-2(translate) These start only together with a terminal tab of their profile. Saving one as a tunnel adds a switch for it here; the profile is not changed.
+    .list-group.list-group-light
+        .list-group-item.d-flex.align-items-center(*ngFor='let suggestion of suggestions; trackBy: trackBySuggestion')
+            .me-auto
+                div {{suggestion.label}}
+                .text-muted.small {{suggestion.profileName}}
+                    span(*ngIf='suggestion.forward.description') &nbsp;· {{suggestion.forward.description}}
+            span.text-muted.small(*ngIf='suggestion.saved', translate) Saved
+            button.btn.btn-sm.btn-secondary(*ngIf='!suggestion.saved', (click)='saveSuggestion(suggestion)', translate) Save as tunnel
+
+h4.mt-4(translate) Reconnecting
+.text-muted.mb-2(translate) Applies to tunnels with "Reconnect when the connection drops". A failed login, a cancelled prompt or a host key problem is never retried.
+
+.form-line
+    .header
+        .title(translate) Attempts before giving up
+    input.form-control(
+        type='number',
+        min='1',
+        max='20',
+        [(ngModel)]='config.store.tunnels.reconnect.maxAttempts',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) First wait, in seconds
+        .description(translate) Doubles after every failed attempt
+    input.form-control(
+        type='number',
+        min='1',
+        max='60',
+        [(ngModel)]='config.store.tunnels.reconnect.baseDelaySeconds',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Longest wait, in seconds
+    input.form-control(
+        type='number',
+        min='1',
+        max='600',
+        [(ngModel)]='config.store.tunnels.reconnect.maxDelaySeconds',
+        (ngModelChange)='config.save()'
+    )
+
+.form-line
+    .header
+        .title(translate) Notify when a tunnel goes off by itself
+        .description(translate) A notification with the reason, also while the tunnel list is closed
+    toggle(
+        [(ngModel)]='config.store.tunnels.notifications',
+        (ngModelChange)='config.save()'
+    )
