@@ -125,6 +125,10 @@ export class SplitContainer {
     }
 }
 
+function hasRecoverableTab (token: any): boolean {
+    return !!token && (token.type !== 'app:split-tab' || token.children.some(hasRecoverableTab))
+}
+
 /**
  * Represents a spanner (draggable border between two split areas)
  */
@@ -689,7 +693,9 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
 
     /** @hidden */
     async getRecoveryToken (options?: GetRecoveryTokenOptions): Promise<any> {
-        return this.root.serialize(this.tabRecovery, options)
+        const token = await this.root.serialize(this.tabRecovery, options)
+        // Nothing in here can be recovered: saving the split would bring back an empty tab
+        return hasRecoverableTab(token) ? token : null
     }
 
     /** @hidden */
@@ -994,31 +1000,31 @@ export class SplitTabComponent extends BaseTabComponent implements AfterViewInit
 
     private async recoverContainer (root: SplitContainer, state: any) {
         const children: (SplitContainer | BaseTabComponent)[] = []
+        // Ratios of the children that do come back; the space of the others is shared between them
+        const ratios: number[] = []
         root.orientation = state.orientation
-        root.ratios = state.ratios
+        root.ratios = ratios
         root.children = children
-        for (const childState of state.children) {
+        for (const [index, childState] of state.children.entries()) {
             if (!childState) {
                 continue
             }
+            const ratio = state.ratios[index] ?? 1
             if (childState.type === 'app:split-tab') {
                 const child = new SplitContainer()
                 await this.recoverContainer(child, childState)
                 children.push(child)
+                ratios.push(ratio)
             } else {
                 const recovered = await this.tabRecovery.recoverTab(childState)
                 if (recovered) {
                     const tab = this.tabsService.create(recovered)
                     children.push(tab)
+                    ratios.push(ratio)
                     tab.parent = this
                     this.attachTabView(tab)
-                } else {
-                    state.ratios.splice(state.children.indexOf(childState), 0)
                 }
             }
-        }
-        while (root.ratios.length < root.children.length) {
-            root.ratios.push(1)
         }
         root.normalize()
     }
