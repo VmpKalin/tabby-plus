@@ -20,7 +20,6 @@ import localeJA from '@angular/common/locales/ja'
 import localeKO from '@angular/common/locales/ko'
 import localePL from '@angular/common/locales/pl'
 import localePT from '@angular/common/locales/pt'
-import localeRU from '@angular/common/locales/ru'
 import localeSRSP from '@angular/common/locales/sr-Cyrl'
 import localeSV from '@angular/common/locales/sv'
 import localeTR from '@angular/common/locales/tr'
@@ -47,7 +46,6 @@ registerLocaleData(localeJA)
 registerLocaleData(localeKO)
 registerLocaleData(localePL)
 registerLocaleData(localePT)
-registerLocaleData(localeRU)
 registerLocaleData(localeSRSP)
 registerLocaleData(localeSV)
 registerLocaleData(localeTR)
@@ -150,10 +148,6 @@ export class LocaleService {
             name: 'Български',
         },
         {
-            code: 'ru-RU',
-            name: 'Русский',
-        },
-        {
             code: 'sr-SP',
             name: 'Српски',
         },
@@ -227,6 +221,10 @@ export class LocaleService {
 
     refresh (): void {
         let lang = this.config.store.language
+        // Fork: a language that is no longer offered (saved earlier or synced) counts as "Automatic"
+        if (!LocaleService.allLanguages.some(x => x.code === lang)) {
+            lang = null
+        }
         if (!lang) {
             for (const systemLanguage of navigator.languages) {
                 if (!lang && LocaleService.allLanguages.some(x => x.code === systemLanguage)) {

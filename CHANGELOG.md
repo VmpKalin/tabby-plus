@@ -17,6 +17,10 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
   - In plain host lists only the first word after the address is the server's name.
 - Updated Electron to 43.9.2, `shell-quote` to 1.12.0, `js-yaml` to 4.3.3 and the build-tool dependencies flagged by `yarn audit` (`cross-spawn`, `undici`, `ws`, `brace-expansion`, `minimatch` and others) to patched releases. Remaining advisories are listed with reasons in `docs/TEST_PLAN.md`.
 
+### Languages
+
+- Russian is no longer among the interface languages. If it was selected, the application follows the system's languages.
+
 ### About page
 
 - The application calls itself Tabby Plus everywhere, in every language: window title, tray, dialogs, welcome and start pages. The Help menu links to this repository, its issues and the original Tabby.

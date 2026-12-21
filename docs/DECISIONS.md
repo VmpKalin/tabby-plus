@@ -594,3 +594,7 @@ Reason: free in upstream's defaults; `⌘-Shift-Space` is taken by macOS on some
 - **Context:** bands over long outputs. **Choice:** one overlay layer redrawn after xterm renders, instead of tall decorations. **Reason:** xterm hides a decoration once its marker line leaves the viewport, and extra markers slow bulk output.
 - **Context:** the output comes from servers, and script in this window has full access to the computer. **Choice:** three layers for Markdown: marked escapes raw HTML, an allow-list pass over an inert document, Angular's sanitiser. Images become text. Everything else is bound as text. **Reason:** no single layer has to be perfect. DOMPurify was not among the installed packages and the allow-list is short.
 - **Context:** a viewer pane is a copy and cannot be restored. **Choice:** it is not saved; the split's recovery in `tabby-core` now gives its space to the other panes. Its title never contains the command. **Reason:** titles are written to the saved session, and command lines can hold passwords.
+
+## Russian removed (2026-12-21)
+
+- **Context:** the owner does not want Russian in the application. **Choice:** its translation, its entry in the language list, the Russian README and Chromium's Russian resources are gone. A configuration that still says `ru-RU` falls back to the system's languages, then English. The Russian `sudo` prompt stays in `tabby-auto-sudo-password`. **Reason:** that pattern recognises what a server prints and is never shown.

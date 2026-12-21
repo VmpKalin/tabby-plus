@@ -7,6 +7,8 @@ compression: normal
 # Fork: package/deb/rpm name must differ from upstream's `tabby` so both can be installed side by side
 extraMetadata:
   name: tabby-plus
+# Fork: Chromium's own languages, all of them except Russian
+electronLanguages: ["af", "am", "ar", "bg", "bn", "ca", "cs", "da", "de", "el", "en", "es", "et", "fa", "fi", "fil", "fr", "gu", "he", "hi", "hr", "hu", "id", "it", "ja", "kn", "ko", "lt", "lv", "ml", "mr", "ms", "nb", "nl", "pl", "pt-BR", "pt-PT", "ro", "sk", "sl", "sr", "sv", "sw", "ta", "te", "th", "tr", "uk", "ur", "vi", "zh-CN", "zh-TW"]
 npmRebuild: false
 protocols:
   - name: Tabby Plus URL
