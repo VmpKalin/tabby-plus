@@ -17,10 +17,14 @@
   ],
   "author": "Tabby Plus contributors",
   "license": "MIT",
+  "devDependencies": {
+    "marked": "^18"
+  },
   "peerDependencies": {
     "@angular/common": "^15",
     "@angular/core": "^15",
     "@angular/forms": "^15",
+    "@angular/platform-browser": "^15",
     "@ng-bootstrap/ng-bootstrap": "^14",
     "rxjs": "^7",
     "tabby-core": "*",

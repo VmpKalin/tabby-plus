@@ -1,12 +1,15 @@
-import { Injectable } from '@angular/core'
+import { Injectable, NgZone } from '@angular/core'
 import { Subscription } from 'rxjs'
-import { AppService, ConfigService, HostWindowService, NotificationsService, PlatformService, TranslateService } from 'tabby-core'
+import { AppService, ConfigService, HostWindowService, NotificationsService, PlatformService, SplitTabComponent, TabsService, TranslateService } from 'tabby-core'
 import { BaseTerminalTabComponent, XTermFrontend } from 'tabby-terminal'
 
+import { BandOverlay } from '../bands'
+import { BlockViewerTabComponent } from '../components/blockViewerTab.component'
+import { OutputType, TypeSettings } from '../model/classify'
 import { clampNumber, formatDuration } from '../model/format'
 import { NotificationText, QuietState, normalizeNotifyMode, notificationText, quietCheck, quietOutput, shouldNotify } from '../model/notify'
 import { blockDuration } from '../model/osc133'
-import { BlockTracker, BlockViewSettings, CopyResult, FinishedBlock } from '../tracker'
+import { BlockTracker, BlockViewSettings, CopyResult, FinishedBlock, TrackedBlock } from '../tracker'
 
 // eslint-disable-next-line @typescript-eslint/no-type-alias
 type TerminalTab = BaseTerminalTabComponent<any>
@@ -19,6 +22,7 @@ interface QuietWatch {
 
 interface Pane {
     tracker: BlockTracker|null
+    bands: BandOverlay|null
     subscriptions: Subscription[]
     quiet: QuietWatch|null
 }
@@ -29,6 +33,8 @@ const QUIET_CHECK_INTERVAL = 1000
 @Injectable({ providedIn: 'root' })
 export class BlocksService {
     private panes = new Map<TerminalTab, Pane>()
+    /** The viewer next to each terminal, reused for the next block */
+    private viewers = new Map<TerminalTab, BlockViewerTabComponent>()
 
     constructor (
         private app: AppService,
@@ -36,7 +42,9 @@ export class BlocksService {
         private hostWindow: HostWindowService,
         private notifications: NotificationsService,
         private platform: PlatformService,
+        private tabs: TabsService,
         private translate: TranslateService,
+        private zone: NgZone,
     ) {
         this.config.changed$.subscribe(() => {
             for (const pane of this.panes.values()) {
@@ -55,7 +63,20 @@ export class BlocksService {
             showDuration: !!store.showDuration,
             durationThreshold: clampNumber(store.durationThreshold, 0, 86400, 5),
             maxBlocks: Math.round(clampNumber(store.maxBlocks, 10, 1000, 200)),
+            bands: store.outputBands !== false,
+            labels: store.outputLabels !== false,
+            types: this.typeSettings,
         }
+    }
+
+    get typeSettings (): TypeSettings {
+        const store = this.config.store.blocks
+        const enabled: Partial<Record<OutputType, boolean>> = {}
+        const types = store.outputTypes && typeof store.outputTypes === 'object' ? store.outputTypes : {}
+        for (const type of ['markdown', 'json', 'diff', 'table', 'http', 'log', 'error'] as OutputType[]) {
+            enabled[type] = types[type] !== false
+        }
+        return { detectByContent: store.detectByContent !== false, enabled }
     }
 
     get quietSeconds (): number {
@@ -69,15 +90,18 @@ export class BlocksService {
         if (this.panes.has(tab)) {
             return
         }
-        const pane: Pane = { tracker: null, subscriptions: [], quiet: null }
+        const pane: Pane = { tracker: null, bands: null, subscriptions: [], quiet: null }
         this.panes.set(tab, pane)
         if (!(tab.frontend instanceof XTermFrontend)) {
             return
         }
         const tracker = new BlockTracker(tab.frontend.xterm, () => this.viewSettings)
         pane.tracker = tracker
+        pane.bands = new BandOverlay(tab.frontend.xterm, tracker)
         pane.subscriptions.push(
             tracker.finished$.subscribe(finished => this.onFinished(tab, finished)),
+            // The click comes from an element made in xterm's render callback, which may be outside the zone
+            tracker.openRequested$.subscribe(block => this.zone.run(() => this.openRendered(tab, block))),
             tab.sessionChanged$.subscribe(() => tracker.resetSession()),
         )
     }
@@ -88,10 +112,13 @@ export class BlocksService {
             return
         }
         this.panes.delete(tab)
+        // The viewer stays open, but nothing here keeps the closed terminal alive
+        this.viewers.delete(tab)
         this.stopQuietWatch(pane)
         for (const subscription of pane.subscriptions) {
             subscription.unsubscribe()
         }
+        pane.bands?.dispose()
         pane.tracker?.dispose()
     }
 
@@ -143,6 +170,51 @@ export class BlocksService {
         const tracker = this.tracker(tab)
         if (tracker && !tracker.selectTargetText()) {
             this.notifications.notice(this.translate.instant('No command block here'))
+        }
+    }
+
+    /**
+     * Opens a snapshot of a block's output in the viewer: in a pane to the right of the terminal,
+     * in the same tab. The viewer never reads the terminal again.
+     */
+    openRendered (tab: TerminalTab, block?: TrackedBlock): void {
+        const tracker = this.tracker(tab)
+        if (!tracker) {
+            return
+        }
+        const target = block ?? tracker.viewerTarget()
+        const snapshot = target ? tracker.snapshot(target) : null
+        if (!snapshot) {
+            this.notifications.notice(this.translate.instant('No command output here'))
+            return
+        }
+        if (!snapshot.text.trim()) {
+            this.notifications.notice(this.translate.instant('The command printed nothing'))
+            return
+        }
+        const split = tab.parent instanceof SplitTabComponent ? tab.parent : this.app.getParentTab(tab)
+        const existing = this.viewers.get(tab)
+        if (existing && split && existing.parent === split && split.getAllTabs().includes(existing)) {
+            existing.show(snapshot)
+            split.focus(existing)
+            return
+        }
+        const viewer = this.tabs.create({ type: BlockViewerTabComponent })
+        viewer.show(snapshot)
+        this.viewers.set(tab, viewer)
+        viewer.destroyed$.subscribe(() => {
+            if (this.viewers.get(tab) === viewer) {
+                this.viewers.delete(tab)
+            }
+        })
+        if (split) {
+            split.addTab(viewer, tab, 'r').then(() => split.focus(viewer), error => {
+                console.warn('Command blocks: could not open the viewer next to the terminal:', error instanceof Error ? error.message : 'error')
+                this.app.addTabRaw(viewer)
+            })
+        } else {
+            this.app.addTabRaw(viewer)
+            this.app.selectTab(viewer)
         }
     }
 

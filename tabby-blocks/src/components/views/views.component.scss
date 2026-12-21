@@ -1,0 +1,245 @@
+// Shared by the viewer's renderers. Colours come from the theme (Bootstrap variables) except the
+// fixed tints for added/removed lines and log levels, which are transparent so they work on dark and light.
+
+:host {
+    display: block;
+    font-size: 13px;
+}
+
+.mono {
+    font-family: var(--bs-font-monospace, monospace);
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+
+    .filter { max-width: 22em; }
+}
+
+.more {
+    margin: 8px 0;
+}
+
+.note {
+    padding: 4px 0;
+    font-size: 12px;
+}
+
+.line {
+    min-height: 1.4em;
+    padding: 0 6px;
+}
+
+.error-line {
+    background: rgba(229, 83, 154, 0.16);
+    border-left: 3px solid #e5539a;
+}
+
+.level-warn { background: rgba(210, 153, 34, 0.14); }
+.level-error, .level-fatal { background: rgba(248, 81, 73, 0.16); }
+.level-debug, .level-trace { opacity: 0.7; }
+
+.badge-level {
+    display: inline-block;
+    min-width: 4em;
+    font-size: 10px;
+    text-transform: uppercase;
+}
+
+table.data {
+    border-collapse: collapse;
+    width: 100%;
+    user-select: text;
+
+    th, td {
+        padding: 2px 8px;
+        border-bottom: 1px solid rgba(127, 127, 127, 0.25);
+        text-align: left;
+        vertical-align: top;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    th {
+        position: sticky;
+        top: 0;
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+        background: var(--bs-body-bg, #222);
+    }
+
+    td.number {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+// JSON tree
+.tree-row {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    min-height: 1.5em;
+    padding-right: 6px;
+
+    &:hover {
+        background: rgba(127, 127, 127, 0.12);
+
+        .row-actions { visibility: visible; }
+    }
+
+    .twisty {
+        flex: none;
+        width: 1.2em;
+        text-align: center;
+        cursor: pointer;
+        opacity: 0.7;
+    }
+
+    .key { color: var(--bs-info, #39c5cf); }
+    .kind-string { color: var(--bs-success, #3fb950); }
+    .kind-number { color: var(--bs-warning, #d29922); }
+    .kind-boolean, .kind-null { color: var(--bs-danger, #f85149); }
+    .summary { opacity: 0.6; }
+
+    .row-actions {
+        visibility: hidden;
+        margin-left: auto;
+        flex: none;
+    }
+}
+
+// Diff
+.diff-file {
+    margin-bottom: 12px;
+    border: 1px solid rgba(127, 127, 127, 0.3);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.diff-file-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    cursor: pointer;
+    background: rgba(127, 127, 127, 0.12);
+    user-select: none;
+
+    .path { font-weight: bold; overflow-wrap: anywhere; }
+    .stats { margin-left: auto; white-space: nowrap; }
+    .added { color: var(--bs-success, #3fb950); }
+    .deleted { color: var(--bs-danger, #f85149); }
+}
+
+table.diff {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: var(--bs-font-monospace, monospace);
+    font-size: 12px;
+
+    td {
+        padding: 0 6px;
+        vertical-align: top;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        user-select: text;
+    }
+
+    // The first row spans all columns, so the widths have to come from the colgroup
+    col.no { width: 4.5em; }
+    col.mark { width: 1.6em; }
+
+    td.no {
+        text-align: right;
+        opacity: 0.5;
+        user-select: none;
+    }
+
+    td.mark {
+        user-select: none;
+        opacity: 0.6;
+    }
+
+    tr.hunk td {
+        background: rgba(68, 147, 248, 0.12);
+        opacity: 0.85;
+    }
+
+    .add { background: rgba(63, 185, 80, 0.16); }
+    .del { background: rgba(248, 81, 73, 0.16); }
+    .empty { background: rgba(127, 127, 127, 0.06); }
+}
+
+// HTTP
+.http-response {
+    margin-bottom: 16px;
+
+    .status-line {
+        font-weight: bold;
+        margin-bottom: 6px;
+        cursor: pointer;
+    }
+
+    .status-2 { color: var(--bs-success, #3fb950); }
+    .status-3 { color: var(--bs-info, #39c5cf); }
+    .status-4, .status-5 { color: var(--bs-danger, #f85149); }
+
+    table.headers td:first-child {
+        white-space: nowrap;
+        font-weight: bold;
+        width: 1%;
+    }
+}
+
+// Markdown: the HTML comes from [innerHTML], so these rules reach into it
+.markdown {
+    user-select: text;
+    line-height: 1.5;
+    max-width: 60em;
+
+    ::ng-deep {
+        h1, h2 { border-bottom: 1px solid rgba(127, 127, 127, 0.3); padding-bottom: 0.2em; }
+        pre {
+            padding: 8px 10px;
+            border-radius: 4px;
+            background: rgba(127, 127, 127, 0.12);
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+        code { font-size: 0.9em; }
+        blockquote {
+            padding-left: 1em;
+            border-left: 3px solid rgba(127, 127, 127, 0.4);
+            opacity: 0.85;
+        }
+        table {
+            border-collapse: collapse;
+            margin: 0.5em 0;
+
+            th, td { border: 1px solid rgba(127, 127, 127, 0.35); padding: 2px 8px; }
+        }
+        a { cursor: pointer; }
+        .md-image, .md-link-text {
+            font-style: italic;
+            opacity: 0.75;
+            overflow-wrap: anywhere;
+        }
+        .md-image {
+            display: inline-block;
+            padding: 0 4px;
+            border: 1px dashed rgba(127, 127, 127, 0.5);
+            border-radius: 3px;
+        }
+    }
+}

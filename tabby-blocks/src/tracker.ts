@@ -2,6 +2,7 @@ import { Observable, Subject } from 'rxjs'
 import { XTermFrontend } from 'tabby-terminal'
 
 import { blockAtLine, jumpTarget, readRange } from './model/buffer'
+import { Classification, OutputType, SAMPLE_CHARS, SAMPLE_LINES, TYPE_COLORS, TYPE_LABELS, TypeSettings, classifyOutput, effectiveType } from './model/classify'
 import { MAX_COMMAND_LENGTH, formatDuration, plainCommand } from './model/format'
 import { BlockEffect, BlockRecord, Osc133Machine, blockDuration, parseMark } from './model/osc133'
 
@@ -17,6 +18,11 @@ const MAX_COMMAND_LINES = 50
 /** Limits for "Copy output" */
 const MAX_OUTPUT_LINES = 100000
 const MAX_OUTPUT_CHARS = 8 * 1024 * 1024
+/** Limits for the snapshot the viewer gets */
+export const SNAPSHOT_LINES = 50000
+export const SNAPSHOT_CHARS = 2 * 1024 * 1024
+/** A running block is looked at again when its output has grown to these many rows */
+const RUNNING_CHECKS = [20, 60, 200]
 
 export type BlockStatus = 'idle'|'running'|'success'|'failure'|'unknown'
 
@@ -36,6 +42,11 @@ export interface BlockViewSettings {
     /** Seconds a command must have run for its duration to be shown */
     durationThreshold: number
     maxBlocks: number
+    /** Coloured band along the output of blocks with a known type */
+    bands: boolean
+    /** Type label on the prompt line */
+    labels: boolean
+    types: TypeSettings
 }
 
 interface Anchor {
@@ -60,6 +71,8 @@ export interface TrackedBlock {
      */
     output: Offset|null
     end: Offset|null
+    /** Terminal width when `end` was taken: after a resize the text has reflowed and `end` is off */
+    endColumns: number
     /**
      * The command line as it was on screen: one line of plain text. This is what "copy" gives,
      * so it is never taken from what a mark claims. Kept in memory only - never logged or saved.
@@ -67,6 +80,32 @@ export interface TrackedBlock {
     command: string
     decorations: Decoration[]
     removed: boolean
+    /** What kind of output the block has, once it was looked at */
+    kind: Classification|null
+    /** Output rows when a running block was last looked at */
+    kindRows: number
+}
+
+/** The output of one block at one moment, for the viewer. The viewer never reads the terminal itself. */
+export interface BlockSnapshot {
+    command: string
+    text: string
+    truncated: boolean
+    status: BlockStatus
+    exitCode: number|null
+    classification: Classification
+    /** The type shown for the block, with the current settings */
+    type: OutputType
+    takenAt: number
+}
+
+/** A band over rows of the viewport, from 0 */
+export interface BandSegment {
+    id: number
+    top: number
+    rows: number
+    type: OutputType
+    color: string
 }
 
 export interface FinishedBlock {
@@ -100,8 +139,17 @@ export class BlockTracker {
     readonly machine = new Osc133Machine()
     blocks: TrackedBlock[] = []
     get finished$ (): Observable<FinishedBlock> { return this.finished }
+    /** The label of a block was clicked */
+    get openRequested$ (): Observable<TrackedBlock> { return this.openRequested }
+    /** Something the bands depend on changed */
+    get changed$ (): Observable<void> { return this.changed }
 
     private finished = new Subject<FinishedBlock>()
+    private openRequested = new Subject<TrackedBlock>()
+    private changed = new Subject<void>()
+    /** The block whose command runs and has a place in the buffer */
+    private running: TrackedBlock|null = null
+    private writeHandler: { dispose: () => void }|null = null
     private selectedId: number|null = null
     /** Command line of the block that is running, also when it has no place in the buffer (alternate screen) */
     private runningCommand = ''
@@ -122,6 +170,12 @@ export class BlockTracker {
             // Not claimed: other handlers may want the mark too
             return false
         })
+        // Cheap unless a command is running: one subtraction per parsed chunk
+        this.writeHandler = xterm.onWriteParsed(() => {
+            if (this.running) {
+                this.checkRunning()
+            }
+        })
     }
 
     get detected (): boolean {
@@ -140,10 +194,15 @@ export class BlockTracker {
         this.disposed = true
         this.oscHandler?.dispose()
         this.oscHandler = null
+        this.writeHandler?.dispose()
+        this.writeHandler = null
+        this.running = null
         for (const block of [...this.blocks]) {
             this.remove(block)
         }
         this.finished.complete()
+        this.openRequested.complete()
+        this.changed.complete()
     }
 
     /** The session was replaced: whatever was running is gone */
@@ -151,6 +210,7 @@ export class BlockTracker {
         const current = this.machine.current
         this.machine.reset()
         this.runningCommand = ''
+        this.running = null
         if (current) {
             const block = this.find(current.id)
             if (block && current.state !== 'done') {
@@ -164,9 +224,15 @@ export class BlockTracker {
     /** Applies changed settings to what is on screen */
     refresh (): void {
         this.enforceLimit()
+        const settings = this.settings()
         for (const block of this.blocks) {
+            // Turned on after the block ended: look at it now
+            if ((settings.bands || settings.labels) && !block.kind && block.record.state === 'done') {
+                this.classify(block)
+            }
             this.redraw(block)
         }
+        this.changed.next()
     }
 
     // Actions
@@ -225,6 +291,79 @@ export class BlockTracker {
         this.select(block)
         this.xterm.selectLines(block.prompt.line, Math.max(block.prompt.line, lastLine))
         return true
+    }
+
+    /** The type shown for a block with the current settings */
+    typeOf (block: TrackedBlock): OutputType {
+        return block.kind ? effectiveType(block.kind, this.settings().types) : 'plain'
+    }
+
+    /**
+     * The block "Open rendered" is about: the selected one; at the bottom of the scrollback the
+     * latest one; scrolled up, the one at the top of the viewport.
+     */
+    viewerTarget (): TrackedBlock|null {
+        const selected = this.selectedBlock()
+        if (selected?.output) {
+            return selected
+        }
+        const buffer = this.xterm.buffer.active
+        if (buffer.type === 'normal' && buffer.viewportY >= buffer.baseY) {
+            const blocks = this.ranBlocks()
+            return blocks[blocks.length - 1] ?? null
+        }
+        return this.targetBlock()
+    }
+
+    /** The block's output as it is now, cut at `maxLines` rows / `maxChars` characters */
+    snapshot (block: TrackedBlock, maxLines = SNAPSHOT_LINES, maxChars = SNAPSHOT_CHARS): BlockSnapshot|null {
+        if (block.removed || !block.output || block.prompt.line < 0) {
+            return null
+        }
+        const read = this.readOutput(block, maxLines, maxChars)
+        if (!read) {
+            return null
+        }
+        const classification = block.kind ?? classifyOutput(block.command, read.text.substring(0, SAMPLE_CHARS), !read.truncated && block.record.state === 'done', block.record.exitCode)
+        return {
+            command: block.command,
+            text: read.text,
+            truncated: read.truncated,
+            status: blockStatus(block.record),
+            exitCode: block.record.exitCode,
+            classification,
+            type: effectiveType(classification, this.settings().types),
+            takenAt: Date.now(),
+        }
+    }
+
+    /**
+     * Bands over the viewport rows: one per block with a known type, from the first row of its
+     * output to its last. Nothing on the alternate screen.
+     */
+    bandSegments (): BandSegment[] {
+        const settings = this.settings()
+        const buffer = this.xterm.buffer.active
+        if (!settings.bands || buffer.type !== 'normal') {
+            return []
+        }
+        const top = buffer.viewportY
+        const bottom = top + this.xterm.rows
+        const segments: BandSegment[] = []
+        for (const block of this.blocks) {
+            const range = this.outputRows(block)
+            if (!range || range.end <= top || range.start >= bottom) {
+                continue
+            }
+            const type = this.typeOf(block)
+            if (type === 'plain') {
+                continue
+            }
+            const start = Math.max(range.start, top)
+            const end = Math.min(range.end, bottom)
+            segments.push({ id: block.record.id, top: start - top, rows: end - start, type, color: TYPE_COLORS[type] })
+        }
+        return segments
     }
 
     // Marks
@@ -291,15 +430,25 @@ export class BlockTracker {
                 block.input = this.disposeAnchor(block.input)
                 block.output = placed ? this.offset(block) : null
                 block.end = null
+                block.kind = null
+                block.kindRows = 0
                 this.redraw(block)
             }
+            this.running = block?.output ? block : null
             return
         }
 
+        this.running = null
         if (block) {
             block.input = this.disposeAnchor(block.input)
             block.end = placed && block.output ? this.offset(block) : null
+            block.endColumns = this.xterm.cols
+            const settings = this.settings()
+            if (settings.bands || settings.labels) {
+                this.classify(block)
+            }
             this.redraw(block)
+            this.changed.next()
         }
         this.finished.next({ record, command: this.runningCommand })
         this.runningCommand = ''
@@ -334,9 +483,12 @@ export class BlockTracker {
             input: null,
             output: null,
             end: null,
+            endColumns: 0,
             command: '',
             decorations: [],
             removed: false,
+            kind: null,
+            kindRows: 0,
         }
         this.watchPrompt(block)
         this.blocks.push(block)
@@ -374,6 +526,10 @@ export class BlockTracker {
             return
         }
         block.removed = true
+        if (this.running === block) {
+            this.running = null
+        }
+        block.kind = null
         this.blocks = this.blocks.filter(x => x !== block)
         if (this.selectedId === block.record.id) {
             this.selectedId = null
@@ -437,6 +593,10 @@ export class BlockTracker {
 
     private outputEnd (block: TrackedBlock): { line: number, column: number } {
         if (block.end && block.prompt.line >= 0) {
+            const next = block.endColumns === this.xterm.cols ? null : this.nextPromptLine(block)
+            if (next !== null) {
+                return { line: next, column: 0 }
+            }
             return { line: block.prompt.line + block.end.rows, column: block.end.column }
         }
         const buffer = this.xterm.buffer.normal
@@ -447,7 +607,17 @@ export class BlockTracker {
         return { line: buffer.baseY + buffer.cursorY, column: buffer.cursorX }
     }
 
+    /** The prompt line of the block after this one, also when nothing ran there yet */
+    private nextPromptLine (block: TrackedBlock): number|null {
+        const next = this.blocks[this.blocks.indexOf(block) + 1] as TrackedBlock|undefined
+        return next && next.prompt.line > block.prompt.line ? next.prompt.line : null
+    }
+
     private outputOf (block: TrackedBlock): CopyResult|null {
+        return this.readOutput(block, MAX_OUTPUT_LINES, MAX_OUTPUT_CHARS)
+    }
+
+    private readOutput (block: TrackedBlock, maxLines: number, maxChars: number): CopyResult|null {
         if (!block.output || block.prompt.line < 0) {
             return null
         }
@@ -455,9 +625,65 @@ export class BlockTracker {
             this.xterm.buffer.normal,
             { line: block.prompt.line + block.output.rows, column: block.output.column },
             this.outputEnd(block),
-            MAX_OUTPUT_LINES,
-            MAX_OUTPUT_CHARS,
+            maxLines,
+            maxChars,
         )
+    }
+
+    /** Buffer rows of the output, end exclusive. A running block's band stops above the cursor row. */
+    private outputRows (block: TrackedBlock): { start: number, end: number }|null {
+        if (!block.output || block.removed || block.prompt.line < 0) {
+            return null
+        }
+        const start = block.prompt.line + block.output.rows
+        let end = this.cursorLine()
+        if (block !== this.running) {
+            const last = this.outputEnd(block)
+            end = last.line + (last.column > 0 ? 1 : 0)
+        }
+        return end > start ? { start, end } : null
+    }
+
+    // Output types
+
+    private classify (block: TrackedBlock): void {
+        try {
+            const sample = this.readOutput(block, SAMPLE_LINES, SAMPLE_CHARS)
+            if (!sample) {
+                block.kind = null
+                return
+            }
+            const complete = !sample.truncated && block.record.state === 'done'
+            block.kind = classifyOutput(block.command, sample.text, complete, block.record.state === 'done' ? block.record.exitCode : null)
+        } catch (error) {
+            // The output itself is never logged
+            console.warn('Command blocks: could not classify output:', error instanceof Error ? error.message : 'error')
+            block.kind = null
+        }
+    }
+
+    /** A running block is looked at once its output passed 20, 60 and 200 rows */
+    private checkRunning (): void {
+        const block = this.running
+        if (!block?.output || block.removed || block.prompt.line < 0 || this.xterm.buffer.active.type !== 'normal') {
+            return
+        }
+        const rows = this.cursorLine() - block.prompt.line - block.output.rows
+        const next = RUNNING_CHECKS.find(x => x > block.kindRows)
+        if (next === undefined || rows < next) {
+            return
+        }
+        block.kindRows = rows
+        const settings = this.settings()
+        if (!settings.bands && !settings.labels) {
+            return
+        }
+        const before = block.kind ? this.typeOf(block) : 'plain'
+        this.classify(block)
+        if (this.typeOf(block) !== before) {
+            this.redraw(block)
+            this.changed.next()
+        }
     }
 
     // Drawing
@@ -514,6 +740,7 @@ export class BlockTracker {
             }
         }
 
+        let badgeWidth = 0
         const duration = blockDuration(block.record)
         if (settings.showDuration && status !== 'running' && duration !== null && duration >= settings.durationThreshold * 1000) {
             const label = formatDuration(duration)
@@ -532,6 +759,47 @@ export class BlockTracker {
                     element.dataset.status = status
                     if (element.textContent !== label) {
                         element.textContent = label
+                    }
+                })
+                badgeWidth = label.length + 1
+            }
+        }
+
+        const type = this.typeOf(block)
+        if (settings.labels && type !== 'plain') {
+            const text = TYPE_LABELS[type]
+            const tag = this.xterm.registerDecoration({
+                marker: block.prompt,
+                anchor: 'right',
+                // Left of the duration, with a cell between them
+                x: 1 + (badgeWidth ? badgeWidth + 1 : 0),
+                width: text.length + 1,
+                layer: 'top',
+            })
+            if (tag) {
+                block.decorations.push(tag)
+                tag.onRender(element => {
+                    element.classList.add('tabby-blocks-type')
+                    element.dataset.type = type
+                    element.style.setProperty('--tabby-blocks-type-color', TYPE_COLORS[type])
+                    element.title = 'Open rendered'
+                    if (element.textContent !== text) {
+                        element.textContent = text
+                    }
+                    if (!element.dataset.listening) {
+                        element.dataset.listening = '1'
+                        // The label is the one part that takes the mouse: keep the press from starting a selection
+                        element.addEventListener('mousedown', event => {
+                            event.preventDefault()
+                            event.stopPropagation()
+                        })
+                        element.addEventListener('click', event => {
+                            event.preventDefault()
+                            event.stopPropagation()
+                            if (!block.removed) {
+                                this.openRequested.next(block)
+                            }
+                        })
                     }
                 })
             }

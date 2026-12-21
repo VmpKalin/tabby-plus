@@ -2,8 +2,9 @@
 
 Command blocks for Tabby Plus: with shell integration marks (OSC 133) the terminal knows where each
 command starts and ends. You can jump between commands, copy the output of one command, see exit
-statuses and durations in the gutter, and get a notification when a long command finishes in a tab you
-are not looking at.
+statuses and durations in the gutter, see what kind of output each command printed and where it starts
+and ends, open that output rendered next to the terminal, and get a notification when a long command
+finishes in a tab you are not looking at.
 
 Without the marks the plugin does nothing: prompts are never guessed from the text.
 
@@ -49,6 +50,7 @@ In the terminal's context menu under **Command blocks**, in the command palette,
 | `blocks-copy-output` | Copy the output of the selected command, or of the one at the top of the viewport |
 | `blocks-copy-command` | Copy that command's command line |
 | `blocks-select-block` | Select the text of that block - prompt, command and output - in the terminal |
+| `blocks-open-rendered` | Open the output rendered in a pane to the right (see "Open rendered") |
 | `blocks-notify-when-quiet` | Toggle "Notify when this tab goes quiet" (see below) |
 
 Each split pane has its own blocks; the context menu acts on the pane that was clicked, hotkeys on
@@ -61,8 +63,55 @@ the focused one.
 - The duration at the right edge of the prompt line for commands that ran at least 5 s.
 - Failed commands (optionally all) next to the scrollbar.
 
-These are xterm.js decorations: overlays that take no cell and ignore the mouse, so text does not move
-and selection works as before.
+- For output of a known type: a thin band in the type's colour along the whole output, and a label
+  left of the duration. Click the label to open the output rendered.
+
+All of these are overlays that take no cell, so text does not move. Only the label takes the mouse;
+selection works through the rest. Nothing is drawn on the alternate screen.
+
+### Output types
+
+| Label | Known from the command line, for example | Known from the output |
+|---|---|---|
+| `MD` | `cat README.md` | headings or code fences plus at least two other kinds of markup |
+| `JSON` | `jq` (not `-r`), `kubectl ... -o json`, `docker inspect`, `gh api` | an object or array that parses, or JSON lines |
+| `DIFF` | `git diff`, `git show`, `git log -p`, `diff -u` | `diff --git`, or `---`/`+++` with hunks |
+| `TABLE` | `kubectl get`, `docker ps`, `psql -c`, `mysql -e`, `cat x.csv`, `cat x.tsv` | box-drawn or pipe-separated tables; aligned columns under a header, with numbers in most rows (`ps aux`, `df -h`) |
+| `HTTP` | `curl -i`/`-v`, HTTPie, `xh`, `wget -S` | a status line followed by a header |
+| `LOG` | `journalctl`, `kubectl logs`, `docker logs`, `tail -f app.log` | timestamps or levels in at least 60% of the lines |
+| `ERR` | - | the command failed, no other type fits, and the output reads like an error or stack trace |
+
+The command's hint must be confirmed by the output (`git diff --stat` gets no label). `ls -l`,
+`git status`, `top` and successful compiler output stay without a label; so does `glow`, which prints
+rendered text. Only the first 200 lines / 64 KB are looked at, once when the command ends; a running
+command is looked at when its output passes 20, 60 and 200 rows.
+
+## Open rendered
+
+Opens a pane to the right of the terminal, in the same tab, with the output of the clicked label, or of
+the selected command, else the latest one (scrolled up: the one at the top of the viewport). The next
+"Open rendered" of that terminal reuses the pane; close it with the usual close-pane key. It shows a
+snapshot of at most 50,000 rows / 2 MB, says so when something was cut, and never reads the terminal
+again. It is not restored after a restart.
+
+The buttons at the top show the output as another type, as plain text, or copy it.
+
+- **Markdown**: rendered. Raw HTML is shown as text, images as their description and address, http and
+  https links open in the browser, other links do nothing; the tooltip of a link is its real address. At most
+  512 KB and 50,000 elements.
+- **JSON**: a tree with expand/collapse all, sorted keys, copy path and value. JSON lines are a list of
+  trees. Invalid JSON is shown as text with the position of the error.
+- **Diff**: side by side or unified, files can be folded.
+- **Table**: `|`-separated, box-drawn, space-aligned and CSV. A TSV file is read by its aligned columns,
+  because the terminal keeps no tabs: it is a table only while the values fit the tab stops. Click a header to sort (sizes,
+  percentages and ages by value), filter rows.
+- **HTTP**: status, headers, and the body as JSON, Markdown or text - never as a web page. After
+  redirects the last response is open; click a status line to open another one.
+- **Log**: coloured by level, filter by level and text.
+- **Plain text**: with error lines marked if the command failed.
+
+About 2,000 rows are put on the page at a time ("Show more" adds as many), fewer for wide tables;
+tables show at most 200 columns.
 
 ## Notifications
 
@@ -89,6 +138,10 @@ foreground process exited) and "Notify on activity" (the next output), which are
 | `notifyThreshold` | `15` | seconds |
 | `notifyIncludeCommand` | `true` | quote the command line in the notification |
 | `quietSeconds` | `10` | "goes quiet" time |
+| `outputBands` | `true` | band along the output |
+| `outputLabels` | `true` | type label on the prompt line |
+| `detectByContent` | `true` | off: only the command line decides, and there is no `ERR` |
+| `outputTypes` | all `true` | `markdown`, `json`, `diff`, `table`, `http`, `log`, `error` |
 
 ## Security notes
 
@@ -101,6 +154,13 @@ foreground process exited) and "Notify on activity" (the next output), which are
 - Command lines are kept in memory only, for the blocks still in the scrollback. They are never
   logged and never written to the config. Turn `notifyIncludeCommand` off if command lines may
   contain secrets: the operating system may keep notifications in its history.
+- Rendered output is text bindings everywhere except Markdown. That goes through three layers: marked
+  with raw HTML escaped and only http/https links; an allow-list of elements and attributes on an inert
+  document; Angular's sanitiser. Nothing is loaded from the network. marked is slow on text made to be
+  slow, so a paragraph with very many `*`, `_`, `~` or `[` is shown as it is, and inline parsing stops
+  after a second.
+- The viewer's tab title is only "Output" and the type: tab titles are saved with the window's state and
+  in workspaces, command lines must not be.
 - The quiet watch only records when output arrived, not the output.
 
 ## Limitations
@@ -110,7 +170,11 @@ foreground process exited) and "Notify on activity" (the next output), which are
   command typed on several lines is joined with spaces. What a shell reports itself (`cmdline_url`)
   is never copied - a program could send it to put something else on the clipboard than what is
   shown. It is only used, cleaned, in the notification when nothing could be read from the screen.
-- After the window is resized, text that reflowed may be cut a few cells off at the ends of a block.
+- After the terminal is resized a block ends at the next prompt line. If a command line itself wraps
+  differently than before, the start of its output can be a row off.
+- Commands joined with `;`, `&&` or `||` give no hint; only the output decides.
+- The label covers the end of a command line that fills the whole row, like the duration does.
+- JSON numbers with more than about 16 digits lose precision in the tree; "Copy" gives the text as it was.
 - PowerShell: a failing cmdlet is reported with the last native exit code, or 1; the original prompt
   function sees `$?` as true.
 - A nested shell or an SSH session with its own integration ends the outer command's block without a
@@ -121,4 +185,5 @@ foreground process exited) and "Notify on activity" (the next output), which are
 
     node --import ./scripts/test-register.mjs --test "tabby-blocks/test/*.test.ts"
 
-`tracker.test.ts` runs the tracker against the real xterm.js from `tabby-terminal/node_modules`.
+`tracker.test.ts` runs the tracker against the real xterm.js from `tabby-terminal/node_modules`,
+`markdown.test.ts` the sanitiser on parse5's tree.

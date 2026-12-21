@@ -82,6 +82,36 @@ h4.mt-4.mb-3(translate) Marks
         (ngModelChange)='save()'
     )
 
+h4.mt-4.mb-3(translate) Output types
+
+.text-muted.mb-3(translate) When a command ends, the start of its output is looked at to tell Markdown, JSON, diffs, tables, HTTP responses and logs apart. Such a command gets a coloured band along its output and a label on its prompt line. Click the label, or use "Open rendered" in the context menu, to see the output rendered in a pane next to the terminal.
+
+.form-line
+    .header
+        .title(translate) Band along the output
+        .description(translate) A thin coloured line left of the output, from its first line to its last
+    toggle([(ngModel)]='config.store.blocks.outputBands', (ngModelChange)='save()')
+
+.form-line
+    .header
+        .title(translate) Label on the prompt line
+        .description(translate) MD, JSON, DIFF, TABLE, HTTP, LOG or ERR, next to the duration. Click it to open the output rendered.
+    toggle([(ngModel)]='config.store.blocks.outputLabels', (ngModelChange)='save()')
+
+.form-line
+    .header
+        .title(translate) Detect by content
+        .description(translate) Off: only the command line decides (git diff, jq, kubectl get, curl -i, cat README.md, ...). ERR needs this on.
+    toggle([(ngModel)]='config.store.blocks.detectByContent', (ngModelChange)='save()')
+
+.form-line(*ngFor='let type of types')
+    .header
+        .title
+            span.type-dot([style.background]='colors[type]')
+            | {{names[type]|translate}}
+            span.text-muted.ms-2 {{labels[type]}}
+    toggle([(ngModel)]='config.store.blocks.outputTypes[type]', (ngModelChange)='save()')
+
 h4.mt-4.mb-3(translate) Notifications
 
 .form-line

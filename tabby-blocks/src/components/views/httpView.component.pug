@@ -1,0 +1,21 @@
+.http-response(*ngFor='let response of responses | slice:0:shown')
+    .status-line.mono([ngClass]='statusClass(response)', (click)='toggle(response)', title='Show or hide')
+        i.fas.fa-fw([class.fa-chevron-right]='!open.has(response)', [class.fa-chevron-down]='open.has(response)')
+        | {{response.statusLine}}
+    ng-container(*ngIf='open.has(response)')
+        table.data.headers.mb-2(*ngIf='response.headers.length')
+            tr(*ngFor='let header of response.headers | slice:0:maxHeaders')
+                td {{header.name}}
+                td.mono {{header.value}}
+        .note.text-muted(*ngIf='response.headers.length > maxHeaders')
+            | {{response.headers.length - maxHeaders}} more headers are not shown.
+        ng-container(*ngIf='response.body')
+            blocks-json-view(*ngIf='response.bodyKind === "json"', [text]='response.body')
+            blocks-markdown-view(*ngIf='response.bodyKind === "markdown"', [text]='response.body')
+            blocks-plain-view(*ngIf='response.bodyKind === "text"', [text]='response.body')
+        .note.text-muted(*ngIf='!response.body') No body.
+button.btn.btn-sm.btn-secondary.more(*ngIf='responses.length > shown', (click)='showMore()')
+    | Show more ({{responses.length - shown}} responses left)
+ng-container(*ngIf='!responses.length')
+    .note.text-muted No HTTP response found in this output. It is shown as text.
+    blocks-plain-view([text]='text')

@@ -142,3 +142,4 @@ Removed upstream behaviour: the toast "Could not set up port forward on {host}" 
 | `tabby-electron/src/services/hostWindow.service.ts`, `tabby-web/src/services/hostWindow.service.ts`, `tabby-auto-sudo-password/src/decorator.ts`, `tabby-ssh/src/session/ssh.ts` | Default window title, paste hint and X11 message say Tabby Plus | Literals outside the translation files |
 | `tabby-electron/src/services/shellIntegration.service.ts` | No longer deletes the "Open Tabby here" / "Paste path into Tabby" registry keys | They belong to an installed upstream Tabby |
 | `app/package.json`, `electron-builder.yml`, `CODE_OF_CONDUCT.md` | Description, repository, author, copyright line, conduct contact | Upstream's project data |
+| `tabby-core/src/components/splitTab.component.ts` | Recovering a split drops the ratio of a pane that does not come back; a split with nothing to recover is not saved | Private recovery code; upstream's `splice(i, 0)` removes nothing |

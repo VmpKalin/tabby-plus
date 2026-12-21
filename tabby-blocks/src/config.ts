@@ -23,6 +23,22 @@ export class BlocksConfigProvider extends ConfigProvider {
             notifyIncludeCommand: true,
             // "Notify when this tab goes quiet": seconds without output
             quietSeconds: 10,
+            // A coloured band along the output of commands whose output type is known
+            outputBands: true,
+            // A label (MD, JSON, DIFF, HTTP, LOG, TABLE, ERR) on the prompt line; a click opens the viewer
+            outputLabels: true,
+            // Off: only the command line decides the type (`git diff`, `jq`, `kubectl get`, ...)
+            detectByContent: true,
+            // Types that may be shown
+            outputTypes: {
+                markdown: true,
+                json: true,
+                diff: true,
+                table: true,
+                http: true,
+                log: true,
+                error: true,
+            },
         },
         hotkeys: {
             'blocks-previous-prompt': [],
@@ -32,6 +48,7 @@ export class BlocksConfigProvider extends ConfigProvider {
             'blocks-copy-command': [],
             'blocks-select-block': [],
             'blocks-notify-when-quiet': [],
+            'blocks-open-rendered': [],
         },
     }
 

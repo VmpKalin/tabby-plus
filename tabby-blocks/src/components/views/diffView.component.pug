@@ -1,0 +1,69 @@
+.bar
+    .btn-group
+        button.btn.btn-sm(
+            [class.btn-secondary]='!unified',
+            [class.btn-outline-secondary]='unified',
+            (click)='setUnified(false)'
+        ) Side by side
+        button.btn.btn-sm(
+            [class.btn-secondary]='unified',
+            [class.btn-outline-secondary]='!unified',
+            (click)='setUnified(true)'
+        ) Unified
+    button.btn.btn-sm.btn-outline-secondary((click)='setAll(true)') Collapse all
+    button.btn.btn-sm.btn-outline-secondary((click)='setAll(false)') Expand all
+    span.text-muted {{fileCount}} {{fileCount === 1 ? "file" : "files"}}
+
+.note.text-muted(*ngIf='!fileCount') No diff found in this output.
+
+ng-container(*ngFor='let item of items | slice:0:page.items; let i = index')
+    pre.mono.note(*ngIf='item.kind === "text"') {{item.text}}
+    .diff-file(*ngIf='item.kind === "file"')
+        .diff-file-header((click)='toggle(item.view)')
+            i.fas.fa-fw([class.fa-chevron-right]='collapsed.has(item.view)', [class.fa-chevron-down]='!collapsed.has(item.view)')
+            span.path {{item.view.title}}
+            span.badge.text-bg-secondary(*ngIf='item.view.file.status !== "modified" || item.view.file.binary') {{statusLabel(item.view.file)}}
+            span.stats
+                span.added +{{item.view.file.additions}}
+                |
+                span.deleted −{{item.view.file.deletions}}
+        ng-container(*ngIf='!collapsed.has(item.view)')
+            .note.text-muted.px-2(*ngIf='item.view.file.binary') Binary file: no lines to show.
+            .note.text-muted.px-2(*ngFor='let header of item.view.file.headers | slice:0:page.limits[i].headers') {{header}}
+            table.diff(*ngIf='!unified')
+                colgroup
+                    col.no
+                    col
+                    col.no
+                    col
+                tr(*ngFor='let row of item.view.side | slice:0:page.limits[i].rows', [class.hunk]='!!row.hunk')
+                    ng-container(*ngIf='row.hunk')
+                        td(colspan='4') {{row.hunk}}
+                    ng-container(*ngIf='!row.hunk')
+                        td.no {{row.left?.number}}
+                        td([ngClass]='row.left ? row.left.kind : "empty"')
+                            | {{row.left?.text}}
+                            span.text-muted(*ngIf='row.left?.noNewline')  ⏎̸
+                        td.no {{row.right?.number}}
+                        td([ngClass]='row.right ? row.right.kind : "empty"')
+                            | {{row.right?.text}}
+                            span.text-muted(*ngIf='row.right?.noNewline')  ⏎̸
+            table.diff(*ngIf='unified')
+                colgroup
+                    col.no
+                    col.no
+                    col.mark
+                    col
+                tr(*ngFor='let row of item.view.unified | slice:0:page.limits[i].rows', [class.hunk]='!!row.hunk')
+                    ng-container(*ngIf='row.hunk')
+                        td(colspan='4') {{row.hunk}}
+                    ng-container(*ngIf='row.line')
+                        td.no {{row.line.oldNumber}}
+                        td.no {{row.line.newNumber}}
+                        td.mark([ngClass]='row.line.kind') {{row.line.kind === "add" ? "+" : row.line.kind === "del" ? "−" : ""}}
+                        td([ngClass]='row.line.kind')
+                            | {{row.line.text}}
+                            span.text-muted(*ngIf='row.line.noNewline')  (no newline at end of file)
+
+button.btn.btn-sm.btn-secondary.more(*ngIf='page.hidden > 0', (click)='showMore()')
+    | Show more ({{page.hidden}} lines left)

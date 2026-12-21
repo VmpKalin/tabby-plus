@@ -358,3 +358,6 @@ Not yet run. Lab as above.
 | N12 | `Ctrl-Shift-G` with URLs and paths on screen | Labels over them; a label copies; Shift-label pastes at the prompt without Enter; Esc cancels; keys do not reach the shell |
 | N13 | Session log: record as text, run `echo hi`, type a password at `sudo -k; sudo true`, stop | REC badge while recording; file is 0600, has `hi`, does not have the password |
 | N14 | Close the window while recording | The log ends with the last output and the "stopped" line |
+| N15 | With shell integration: `cat README.md`, `curl -s` of a JSON address, `git diff`, `docker ps`, `ls` | Bands and labels `MD`, `JSON`, `DIFF`, `TABLE`; `ls` has none |
+| N16 | Click a label, then the label of another block | A pane opens on the right; the second click reuses it; the close-pane key closes it |
+| N17 | Restart with the viewer open | The terminal comes back over the full width, without an empty area |

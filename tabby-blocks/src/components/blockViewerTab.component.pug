@@ -1,0 +1,49 @@
+.toolbar
+    .btn-group.flex-wrap
+        button.btn.btn-sm(
+            *ngFor='let item of types',
+            [class.btn-secondary]='type === item',
+            [class.btn-outline-secondary]='type !== item',
+            (click)='setType(item)',
+            [title]='item === detected ? "Detected type" : "Show as " + names[item]'
+        )
+            span.dot([style.background]='colors[item]')
+            | {{names[item]}}
+            i.fas.fa-check.ms-1(*ngIf='item === detected')
+    button.btn.btn-sm(
+        [class.btn-secondary]='type === "plain" || type === "error"',
+        [class.btn-outline-secondary]='type !== "plain" && type !== "error"',
+        (click)='setType(detected === "error" ? "error" : "plain")'
+    ) Plain text
+    .ms-auto
+    button.btn.btn-sm.btn-primary((click)='copy()', title='Copy the whole output')
+        i.fas.fa-fw.fa-copy
+        span Copy
+
+.info(*ngIf='snapshot')
+    code.command(*ngIf='command') {{command}}
+    span.text-muted(*ngIf='!command') (command line not known)
+    span.badge.ms-2(
+        [class.text-bg-success]='snapshot.status === "success"',
+        [class.text-bg-danger]='snapshot.status === "failure"',
+        [class.text-bg-warning]='snapshot.status === "running"',
+        [class.text-bg-secondary]='snapshot.status !== "success" && snapshot.status !== "failure" && snapshot.status !== "running"'
+    )
+        ng-container(*ngIf='snapshot.status === "failure"') exit {{snapshot.exitCode}}
+        ng-container(*ngIf='snapshot.status === "success"') succeeded
+        ng-container(*ngIf='snapshot.status === "running"') still running
+        ng-container(*ngIf='snapshot.status !== "success" && snapshot.status !== "failure" && snapshot.status !== "running"') finished
+    span.text-muted.ms-2 snapshot taken at {{timeTaken}}
+    .alert.alert-warning.py-1.mt-2.mb-0(*ngIf='snapshot.truncated')
+        | The output is longer than {{limits}}: only the start is here. Copy gives the same part.
+
+.content(*ngIf='snapshot')
+    ng-container([ngSwitch]='type')
+        blocks-markdown-view(*ngSwitchCase='"markdown"', [text]='snapshot.text')
+        blocks-json-view(*ngSwitchCase='"json"', [text]='snapshot.text')
+        blocks-diff-view(*ngSwitchCase='"diff"', [text]='snapshot.text')
+        blocks-table-view(*ngSwitchCase='"table"', [text]='snapshot.text', [delimited]='snapshot.classification.delimited ?? null')
+        blocks-http-view(*ngSwitchCase='"http"', [text]='snapshot.text')
+        blocks-log-view(*ngSwitchCase='"log"', [text]='snapshot.text')
+        blocks-plain-view(*ngSwitchCase='"error"', [text]='snapshot.text', [highlightErrors]='true')
+        blocks-plain-view(*ngSwitchDefault='', [text]='snapshot.text', [highlightErrors]='snapshot.status === "failure"')

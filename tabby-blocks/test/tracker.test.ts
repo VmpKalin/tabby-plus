@@ -6,7 +6,10 @@ import { BlockTracker, BlockViewSettings, FinishedBlock, blockStatus } from '../
 
 const { Terminal } = createRequire(new URL('../../tabby-terminal/', import.meta.url))('@xterm/xterm')
 
-const SETTINGS: BlockViewSettings = { gutterMarks: true, rulerMarks: 'all', showDuration: true, durationThreshold: 0, maxBlocks: 500 }
+const SETTINGS: BlockViewSettings = {
+    gutterMarks: true, rulerMarks: 'all', showDuration: true, durationThreshold: 0, maxBlocks: 500,
+    bands: false, labels: false, types: { detectByContent: true, enabled: {} },
+}
 const mark = (data: string) => `\x1b]133;${data}\x07`
 
 function setup (settings: Partial<BlockViewSettings> = {}, scrollback = 100) {
@@ -275,4 +278,119 @@ test('settings decide which decorations exist', async () => {
     settings = { gutterMarks: true, rulerMarks: 'off', showDuration: true, durationThreshold: 3600 }
     tracker.refresh()
     assert.equal(tracker.blocks[0].decorations.length, 1, 'too short for a duration')
+})
+
+// Output types
+
+const TYPED: Partial<BlockViewSettings> = { bands: true, labels: true, showDuration: false, gutterMarks: false, rulerMarks: 'off' }
+const JSON_OUT = '{\r\n  "a": 1,\r\n  "b": [1, 2]\r\n}\r\n'
+
+test('finished blocks are classified and get a label; plain ones do not', async () => {
+    const { tracker, run } = setup(TYPED)
+    await run('jq . x.json', JSON_OUT, 0)
+    await run('ls -l', 'total 0\r\n', 0)
+    await run('tsc', 'src/a.ts(1,1): error TS1: nope\r\n', 2)
+    assert.deepEqual(tracker.blocks.map(x => tracker.typeOf(x)), ['json', 'plain', 'error'])
+    assert.deepEqual(tracker.blocks.map(x => x.decorations.length), [1, 0, 1], 'a label where there is a type')
+    assert.deepEqual(tracker.blocks[0].decorations[0].options.anchor, 'right')
+})
+
+test('nothing is classified with bands and labels off, until they are turned on', async () => {
+    let settings: Partial<BlockViewSettings> = { ...TYPED, bands: false, labels: false }
+    const xterm = new Terminal({ allowProposedApi: true, cols: 40, rows: 8 })
+    const tracker = new BlockTracker(xterm, () => ({ ...SETTINGS, ...settings }))
+    await new Promise<void>(resolve => xterm.write(`${mark('A')}$ ${mark('B')}jq .\r\n${mark('C')}${JSON_OUT}${mark('D;0')}`, resolve))
+    assert.equal(tracker.blocks[0].kind, null)
+    settings = TYPED
+    tracker.refresh()
+    assert.equal(tracker.typeOf(tracker.blocks[0]), 'json')
+    settings = { ...TYPED, types: { detectByContent: true, enabled: { json: false } } }
+    tracker.refresh()
+    assert.equal(tracker.typeOf(tracker.blocks[0]), 'plain')
+    assert.equal(tracker.blocks[0].decorations.length, 0)
+})
+
+test('bands cover the output rows of typed blocks, clipped to the viewport', async () => {
+    const { tracker, run, write, xterm } = setup(TYPED)
+    await run('git diff', 'diff --git a/x b/x\r\n--- a/x\r\n+++ b/x\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n', 0)
+    await run('echo hi', 'hi\r\n', 0)
+    await write(`${mark('A')}$ ${mark('B')}`)
+    // Rows: 0 prompt, 1-6 diff, 7 prompt, 8 hi, 9 prompt; 8 rows on screen, so the viewport starts at 2
+    assert.equal(xterm.buffer.active.viewportY, 2)
+    assert.deepEqual(tracker.bandSegments().map(x => [x.type, x.top, x.rows]), [['diff', 0, 5]])
+    xterm.scrollToTop()
+    assert.deepEqual(tracker.bandSegments().map(x => [x.type, x.top, x.rows]), [['diff', 1, 6]])
+    // The alternate screen shows nothing
+    await write('\x1b[?1049h')
+    assert.deepEqual(tracker.bandSegments(), [])
+    await write('\x1b[?1049l')
+    assert.equal(tracker.bandSegments().length, 1)
+    assert.deepEqual(setup({ ...TYPED, bands: false }).tracker.bandSegments(), [])
+})
+
+test('a running block gets its type once enough output came, and its band stops above the cursor', async () => {
+    const { tracker, write } = setup(TYPED, 1000)
+    await write(`${mark('A')}$ ${mark('B')}./server\r\n${mark('C')}`)
+    const line = (i: number) => `2024-12-21T10:00:${String(i % 60).padStart(2, '0')}Z INFO request ${i}\r\n`
+    for (let i = 0; i < 10; i++) {
+        await write(line(i))
+    }
+    assert.equal(tracker.blocks[0].kind, null, 'too little output yet')
+    for (let i = 10; i < 25; i++) {
+        await write(line(i))
+    }
+    assert.equal(tracker.typeOf(tracker.blocks[0]), 'log')
+    const [band] = tracker.bandSegments()
+    const buffer = tracker['xterm'].buffer.active
+    assert.equal(band.top + band.rows, buffer.cursorY, 'the cursor row is not covered')
+    await write(mark('D;0'))
+    assert.equal(tracker.typeOf(tracker.blocks[0]), 'log')
+})
+
+test('snapshots: the target block, its text, and the caps', async () => {
+    const { tracker, run, write } = setup(TYPED, 1000)
+    await run('jq .', JSON_OUT, 0)
+    await run('seq 100', Array.from({ length: 100 }, (_, i) => `${i + 1}\r\n`).join(''), 0)
+    await write(`${mark('A')}$ ${mark('B')}`)
+    // At the bottom: the latest block
+    const latest = tracker.viewerTarget()
+    assert.equal(latest?.command, 'seq 100')
+    const full = tracker.snapshot(latest!)
+    assert.equal(full?.text.split('\n').length, 100)
+    assert.equal(full?.truncated, false)
+    const capped = tracker.snapshot(latest!, 10, 1000)
+    assert.deepEqual([capped?.text.split('\n').length, capped?.truncated], [10, true])
+    const byChars = tracker.snapshot(latest!, 1000, 50)
+    assert.ok(byChars!.text.length <= 50 && byChars!.truncated)
+    // Selected by jumping: that one
+    tracker.jump('previous')
+    tracker.jump('previous')
+    const selected = tracker.snapshot(tracker.viewerTarget()!)
+    assert.deepEqual([selected?.command, selected?.type, selected?.status], ['jq .', 'json', 'success'])
+    assert.deepEqual(JSON.parse(selected!.text), { a: 1, b: [1, 2] })
+})
+
+test('the label click is reported for its block', async () => {
+    const { tracker, run } = setup(TYPED)
+    const requested: string[] = []
+    tracker.openRequested$.subscribe(x => requested.push(x.command))
+    await run('jq .', JSON_OUT, 0)
+    tracker['openRequested'].next(tracker.blocks[0])
+    assert.deepEqual(requested, ['jq .'])
+})
+
+test('after a resize the output still ends at the next prompt', async () => {
+    const { tracker, run, write, xterm } = setup(TYPED, 1000)
+    const long = `{"key": "${'x'.repeat(60)}"}`
+    await run('jq -c .[] a.json', `${long}\r\n${long}\r\n`, 0)
+    await run('echo hi', 'hi\r\n', 0)
+    await write(`${mark('A')}$ ${mark('B')}`)
+    for (const cols of [25, 100, 40]) {
+        xterm.resize(cols, 40)
+        const text = tracker.snapshot(tracker.blocks[0])?.text
+        assert.equal(text, `${long}\n${long}`, `${cols} columns`)
+        const [band] = tracker.bandSegments()
+        assert.equal(band.top, tracker.blocks[0].prompt.line + 1)
+        assert.equal(band.top + band.rows, tracker.blocks[1].prompt.line, `${cols} columns: up to the next prompt`)
+    }
 })

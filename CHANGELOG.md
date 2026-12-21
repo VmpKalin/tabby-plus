@@ -37,6 +37,14 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 - A command that ran longer than 15 s and ends while you are in another tab or window raises a desktop notification with its status and duration.
 - "Notify when this tab goes quiet" for shells without integration.
 
+### Output types and "Open rendered" (`tabby-blocks`)
+
+- With shell integration, the output of a command gets a coloured band along its whole height and a label on the prompt line when its type is recognised: `MD`, `JSON`, `DIFF`, `TABLE`, `HTTP`, `LOG` or `ERR`. The text itself is not changed; output that is not clearly one of these gets no label.
+- A click on the label (or "Open rendered" in the context menu and the command palette) opens a copy of the output in a pane on the right: rendered Markdown, a collapsible JSON tree, a side-by-side diff, a table that can be sorted and filtered, HTTP headers apart from the body, a log with a level filter. The type can be changed by hand.
+- Rendered Markdown runs no scripts and loads nothing from the network; links open in the browser, http and https only.
+- Settings → Command blocks → "Output types" switches bands, labels, detection by content and each type.
+- Fixed: a split with a pane that cannot be restored came back after a restart with an empty area in its place.
+
 ### Tunnels (`tabby-tunnels`)
 
 - Saved SSH port forwards with a switch, without a terminal tab: local, remote and dynamic (SOCKS), on any SSH profile including its jump hosts. The list (toolbar button "Tunnels…") shows state, the reason of an error and the local address with a Copy button.

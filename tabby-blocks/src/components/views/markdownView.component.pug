@@ -1,0 +1,10 @@
+.note.text-muted(*ngIf='cut') The text is too long: only its first part is rendered.
+.markdown(
+    *ngIf='!failed',
+    [innerHTML]='html',
+    (click)='onClick($event)',
+    (auxclick)='onClick($event)'
+)
+ng-container(*ngIf='failed')
+    .note.text-muted This text could not be rendered as Markdown. It is shown as text.
+    blocks-plain-view([text]='text')

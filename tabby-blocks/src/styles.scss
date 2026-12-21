@@ -39,3 +39,41 @@
         background: rgba(160, 40, 36, 0.7);
     }
 }
+
+// Type label left of the duration. The one decoration that takes the mouse: a click opens the viewer.
+.xterm .xterm-decoration.tabby-blocks-type {
+    box-sizing: border-box;
+    overflow: hidden;
+    white-space: nowrap;
+    text-align: center;
+    font-size: 0.72em;
+    font-weight: bold;
+    letter-spacing: 0.03em;
+    border-radius: 3px;
+    // Dark text on the type's colour reads on dark and light themes alike
+    color: #0d1117;
+    background: var(--tabby-blocks-type-color, #7f8c98);
+    opacity: 0.8;
+    cursor: pointer;
+
+    &:hover {
+        opacity: 1;
+    }
+}
+
+// Bands along the output of blocks with a known type: one layer over the screen, under the decorations
+.xterm .xterm-screen .tabby-blocks-bands {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    overflow: hidden;
+}
+
+.xterm .xterm-screen .tabby-blocks-band {
+    position: absolute;
+    left: 0;
+    width: 3px;
+    opacity: 0.55;
+    border-radius: 0 2px 2px 0;
+}

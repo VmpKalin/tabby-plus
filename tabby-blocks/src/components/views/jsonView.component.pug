@@ -1,0 +1,38 @@
+ng-container(*ngIf='document?.kind !== "error"')
+    .bar
+        button.btn.btn-sm.btn-outline-secondary((click)='expandAll()') Expand all
+        button.btn.btn-sm.btn-outline-secondary((click)='collapseAll()') Collapse all
+        button.btn.btn-sm(
+            [class.btn-secondary]='sortKeys',
+            [class.btn-outline-secondary]='!sortKeys',
+            (click)='toggleSort()'
+        ) Sort keys
+        span.text-muted(*ngIf='rootLines.length') {{rootLines.length}} JSON lines
+    .mono
+        .tree-row(
+            *ngFor='let row of rows; trackBy: trackRow',
+            [style.padding-left.em]='row.depth * 1.4'
+        )
+            span.twisty((click)='toggle(row)')
+                i.fas.fa-fw.fa-caret-right(*ngIf='row.expandable && !row.expanded')
+                i.fas.fa-fw.fa-caret-down(*ngIf='row.expandable && row.expanded')
+            ng-container(*ngIf='row.more !== undefined')
+                a.summary((click)='toggle(row)') … {{row.text}} (show more)
+            ng-container(*ngIf='row.more === undefined')
+                span.summary(*ngIf='row.depth === 0 && rootLabel(row)') {{rootLabel(row)}}
+                span.key(*ngIf='row.key !== null') {{row.key}}:
+                span(
+                    [ngClass]='"kind-" + row.kind',
+                    [class.summary]='row.expandable || row.kind === "object" || row.kind === "array"',
+                    (click)='toggle(row)'
+                ) {{row.text}}
+                span.row-actions
+                    button.btn.btn-link.btn-sm.p-0.me-2((click)='copyPath(row)', title='Copy the path of this value') path
+                    button.btn.btn-link.btn-sm.p-0((click)='copyValue(row)', title='Copy this value') value
+    button.btn.btn-sm.btn-secondary.more(*ngIf='truncatedRows', (click)='showMore()') Show more rows
+
+ng-container(*ngIf='document?.kind === "error"')
+    ng-container(*ngIf='document; let error')
+        .alert.alert-warning.py-1(*ngIf='error.kind === "error"')
+            | Not valid JSON: {{error.message}} at line {{error.line}}, column {{error.column}}. Shown as text.
+    blocks-plain-view([text]='text')

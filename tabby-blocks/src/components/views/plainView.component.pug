@@ -1,0 +1,6 @@
+.note.text-muted(*ngIf='highlightErrors && errorCount')
+    | {{errorCount}} lines look like errors and are marked.
+.mono
+    .line(*ngFor='let line of lines | slice:0:shown', [class.error-line]='line.error') {{line.text}}
+button.btn.btn-sm.btn-secondary.more(*ngIf='lines.length > shown', (click)='showMore()')
+    | Show more ({{lines.length - shown}} lines left)

@@ -1,0 +1,32 @@
+ng-container(*ngIf='table')
+    .bar
+        input.form-control.form-control-sm.filter(
+            type='text',
+            [(ngModel)]='filter',
+            (ngModelChange)='apply()',
+            placeholder='Filter rows'
+        )
+        span.text-muted {{rows.length}} of {{table.rows.length}} rows
+    .note.text-muted(*ngIf='table.totalColumns > table.columns.length')
+        | Only the first {{table.columns.length}} of {{table.totalColumns}} columns are shown.
+    table.data
+        thead
+            tr
+                th(
+                    *ngFor='let column of table.columns; let i = index',
+                    (click)='sortBy(i)',
+                    title='Sort by this column'
+                )
+                    | {{column}}
+                    i.fas.fa-fw(
+                        [class.fa-sort-up]='sortColumn === i && !descending',
+                        [class.fa-sort-down]='sortColumn === i && descending'
+                    )
+        tbody
+            tr(*ngFor='let row of rows | slice:0:shown')
+                td(*ngFor='let cell of row; let i = index', [class.number]='numeric[i]') {{cell}}
+    button.btn.btn-sm.btn-secondary.more(*ngIf='rows.length > shown', (click)='showMore()')
+        | Show more ({{rows.length - shown}} rows left)
+ng-container(*ngIf='!table')
+    .note.text-muted No table found in this output. It is shown as text.
+    blocks-plain-view([text]='text')

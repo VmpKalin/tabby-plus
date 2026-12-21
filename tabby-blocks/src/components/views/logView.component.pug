@@ -1,0 +1,23 @@
+.bar
+    input.form-control.form-control-sm.filter(
+        type='text',
+        [(ngModel)]='filter',
+        (ngModelChange)='apply()',
+        placeholder='Filter'
+    )
+    ng-container(*ngFor='let level of levels')
+        button.btn.btn-sm(
+            *ngIf='counts[level]',
+            [class.btn-secondary]='!hidden.has(level)',
+            [class.btn-outline-secondary]='hidden.has(level)',
+            (click)='toggle(level)',
+            [title]='hidden.has(level) ? "Show " + level + " lines" : "Hide " + level + " lines"'
+        ) {{level}} ({{counts[level]}})
+.mono
+    .line(
+        *ngFor='let line of visible | slice:0:shown',
+        [ngClass]='line.level ? "level-" + line.level : ""'
+    ) {{line.text}}
+.note.text-muted(*ngIf='!visible.length') No lines match.
+button.btn.btn-sm.btn-secondary.more(*ngIf='visible.length > shown', (click)='showMore()')
+    | Show more ({{visible.length - shown}} lines left)

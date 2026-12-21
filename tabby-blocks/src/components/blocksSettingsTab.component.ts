@@ -1,6 +1,7 @@
 import { Component, HostBinding } from '@angular/core'
 import { BaseComponent, ConfigService, NotificationsService, PlatformService, TranslateService } from 'tabby-core'
 
+import { LABELLED_TYPES, TYPE_COLORS, TYPE_LABELS, TYPE_NAMES } from '../model/classify'
 import { SHELLS, ShellId, ShellInfo, wrapSnippet } from '../model/scripts'
 import { BlocksService } from '../services/blocks.service'
 
@@ -22,6 +23,10 @@ export class BlocksSettingsTabComponent extends BaseComponent {
     shells = SHELLS
     shell: ShellInfo = SHELLS[process.platform === 'win32' ? 3 : process.platform === 'darwin' ? 1 : 0]
     terminals: { title: string, detected: boolean }[] = []
+    types = LABELLED_TYPES
+    names = TYPE_NAMES
+    labels = TYPE_LABELS
+    colors = TYPE_COLORS
 
     @HostBinding('class.content-box') true
 

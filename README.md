@@ -57,7 +57,7 @@ is blocked until you remove the old key yourself in the settings.
 - **Workspaces and parked tabs**: save a set of tabs and open it again later; put a tab aside without closing its session.
 - **Import a running terminal** from another terminal application, with its folder and, where the shell keeps one, its history.
 - **Environments**: production tabs are red with a `PROD` badge, and a dangerous command there asks before it runs.
-- **Command blocks** (with shell integration): jump between prompts, copy the output of one command, see status and duration, get a notification when a long command ends in another tab.
+- **Command blocks** (with shell integration): jump between prompts, copy the output of one command, see status and duration, get a notification when a long command ends in another tab. Markdown, JSON, diffs, tables, HTTP and logs get a coloured label; a click on it shows the output rendered in a side pane.
 - **Tunnels**: saved SSH port forwards with a switch, without keeping a terminal tab open.
 - **Triggers**: a regular expression on output highlights the line or raises a notification.
 - **Quick select**: label every URL, address, path and hash on screen and copy one with two key presses.

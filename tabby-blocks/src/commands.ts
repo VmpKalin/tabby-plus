@@ -50,6 +50,7 @@ export class BlocksCommandProvider extends CommandProvider {
             item('copy-output', this.translate.instant('Copy the output of the selected command'), 4, () => this.blocks.copyOutput(terminal)),
             item('copy-command', this.translate.instant('Copy the selected command line'), 5, () => this.blocks.copyCommand(terminal)),
             item('select-block', this.translate.instant('Select the text of the command block'), 6, () => this.blocks.selectBlock(terminal)),
+            item('open-rendered', this.translate.instant('Open rendered'), 6.5, () => this.blocks.openRendered(terminal)),
             {
                 // No run(): shown greyed out in the menu, left out of the command palette
                 id: 'blocks:status',
