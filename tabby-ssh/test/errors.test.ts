@@ -298,3 +298,16 @@ test('messages never echo context that was not given', () => {
     assert.doesNotMatch(formatSSHError(describeSSHError(napi('RequestDenied'), { stage: 'forward-remote' })), /undefined|null/)
     assert.doesNotMatch(formatSSHError(describeSSHError(Object.assign(new Error('x'), { code: 'EADDRINUSE' }), { stage: 'forward-local' })), /undefined|null/)
 })
+
+test('a proxy command that fails gets a hint about the proxy command', () => {
+    for (const error of [new Error('Disconnect'), new Error('Connection timed out')]) {
+        const viaProxy = describeSSHError(error, { stage: 'connect', host: '10.0.0.1', proxyCommand: true })
+        assert.match(viaProxy.hint ?? '', /proxy command/)
+        assert.match(viaProxy.hint ?? '', /ssh-add/)
+        const direct = describeSSHError(error, { stage: 'connect', host: '10.0.0.1' })
+        assert.doesNotMatch(direct.hint ?? '', /proxy command/)
+    }
+    // Other failures keep their own hint
+    const refused = describeSSHError(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }), { stage: 'connect', proxyCommand: true })
+    assert.doesNotMatch(refused.hint ?? '', /ssh-add/)
+})

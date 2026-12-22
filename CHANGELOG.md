@@ -17,6 +17,11 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
   - In plain host lists only the first word after the address is the server's name.
 - Updated Electron to 43.9.2, `shell-quote` to 1.12.0, `js-yaml` to 4.3.3 and the build-tool dependencies flagged by `yarn audit` (`cross-spawn`, `undici`, `ws`, `brace-expansion`, `minimatch` and others) to patched releases. Remaining advisories are listed with reasons in `docs/TEST_PLAN.md`.
 
+### Disconnected tabs
+
+- A tab whose connection failed can be left from the keyboard: Q or Ctrl+D closes it, E edits the connection and connects again, L opens a local terminal in its place. Typing anything else says why commands do not run there.
+- A connection through a proxy command that fails now says the proxy command is the likely cause, since its own messages are not shown.
+
 ### Languages
 
 - Russian is no longer among the interface languages. If it was selected, the application follows the system's languages.

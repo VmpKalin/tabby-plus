@@ -449,7 +449,7 @@ export class SSHSession {
             algorithms[key] = this.profile.options.algorithms[key].filter(x => supportedAlgorithms[key].includes(x))
         }
 
-        const errorContext = { host: this.profile.options.host, port: this.profile.options.port ?? 22 }
+        const errorContext = { host: this.profile.options.host, port: this.profile.options.port ?? 22, proxyCommand: !!this.profile.options.proxyCommand || undefined }
         // Not the native connectionTimeoutSeconds: that one keeps running while the host key prompt is open.
         const configuredTimeout = this.profile.options.readyTimeout ?? 0
         const deadline = new ConnectDeadline(configuredTimeout > 0 ? configuredTimeout : DEFAULT_CONNECT_TIMEOUT_MS)

@@ -30,6 +30,8 @@ export interface SSHErrorContext {
     bindHost?: string
     bindPort?: number
     keyName?: string
+    /** The connection goes through the profile's proxy command */
+    proxyCommand?: boolean
 }
 
 export interface FriendlySSHError {
@@ -549,6 +551,11 @@ export function describeSSHError (error: unknown, extraContext: SSHErrorContext 
     const result = describeTyped(forcedKind, raw, nodeErrorCode(source), context)
 
     let message = result.message
+    let hint = result.hint ?? null
+    if (context.proxyCommand && context.stage === 'connect' && (result.kind === 'handshake-closed' || result.kind === 'timeout')) {
+        // The proxy command's own error output is not shown, so the usual hint points the wrong way
+        hint = 'The proxy command probably failed: its own messages are not shown here. Run it in a terminal to see why. A key that needs a passphrase, a host key not yet accepted, or a password prompt makes it exit, because it cannot ask you here. Adding the key to the agent (ssh-add) usually helps.'
+    }
     if (context.hop) {
         message = `Jump host "${context.hop}": ${lowerFirstWord(message)}`
     }
@@ -558,7 +565,7 @@ export function describeSSHError (error: unknown, extraContext: SSHErrorContext 
     return {
         kind: result.kind,
         message,
-        hint: result.hint ?? null,
+        hint,
         detail,
         retryable: isTransientSSHError(result.kind),
     }

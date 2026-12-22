@@ -104,7 +104,7 @@ export class ReconnectBackoff {
     }
 }
 
-export type DisconnectedKeyAction = 'reconnect'|'cancel'|null
+export type DisconnectedKeyAction = 'reconnect'|'cancel'|'close'|'edit'|'local'|'other'|null
 
 /**
  * What a key press means while a tab is disconnected. Only bare keys count: escape
@@ -117,6 +117,19 @@ export function classifyDisconnectedKey (data: Uint8Array|string): DisconnectedK
     }
     if (text === '\x03' || text === '\x1b') {
         return 'cancel'
+    }
+    if (text === 'q' || text === 'Q' || text === '\x04') {
+        return 'close'
+    }
+    if (text === 'e' || text === 'E') {
+        return 'edit'
+    }
+    if (text === 'l' || text === 'L') {
+        return 'local'
+    }
+    // Any other single key typed by hand: the user is trying to type into a tab that has no session
+    if (text.length === 1 && (text >= ' ' || text === '\t' || text === '\x7f')) {
+        return 'other'
     }
     return null
 }

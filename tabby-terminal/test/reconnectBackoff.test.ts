@@ -101,6 +101,20 @@ test('only bare keys act in the disconnected state', () => {
     assert.equal(classifyDisconnectedKey('\x1b[I'), null)
     assert.equal(classifyDisconnectedKey('\x1b[O'), null)
     assert.equal(classifyDisconnectedKey('rm -rf'), null)
-    assert.equal(classifyDisconnectedKey('x'), null)
     assert.equal(classifyDisconnectedKey(''), null)
+})
+
+test('the disconnected state can be left: close, edit, local terminal', () => {
+    for (const key of ['q', 'Q', '\x04']) {
+        assert.equal(classifyDisconnectedKey(key), 'close')
+    }
+    assert.equal(classifyDisconnectedKey('e'), 'edit')
+    assert.equal(classifyDisconnectedKey('E'), 'edit')
+    assert.equal(classifyDisconnectedKey('l'), 'local')
+    assert.equal(classifyDisconnectedKey(Buffer.from('L')), 'local')
+    // Other keys typed by hand get a hint; pasted text and escape sequences get nothing
+    assert.equal(classifyDisconnectedKey('x'), 'other')
+    assert.equal(classifyDisconnectedKey('\x7f'), 'other')
+    assert.equal(classifyDisconnectedKey('ls -la'), null)
+    assert.equal(classifyDisconnectedKey('\x1b[B'), null)
 })

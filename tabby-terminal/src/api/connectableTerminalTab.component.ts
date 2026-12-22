@@ -5,7 +5,9 @@ import { Injector, Component } from '@angular/core'
 
 import { ConnectableTerminalProfile } from './interfaces'
 import { BaseTerminalTabComponent } from './baseTerminalTab.component'
-import { GetRecoveryTokenOptions, ProfilesService, RecoveryToken } from 'tabby-core'
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
+import deepClone from 'clone-deep'
+import { GetRecoveryTokenOptions, PartialProfile, Profile, ProfilesService, RecoveryToken } from 'tabby-core'
 import { DEFAULT_RECONNECT_POLICY, ReconnectBackoff, ReconnectPolicy, classifyDisconnectedKey } from './reconnectBackoff'
 
 /** Why the tab is not connected, for the status line */
@@ -38,6 +40,8 @@ export abstract class ConnectableTerminalTabComponent<P extends ConnectableTermi
     private reconnectTimer: ReturnType<typeof setTimeout>|null = null
     private countdownTimer: ReturnType<typeof setInterval>|null = null
     private statusLineShown = false
+    /** The help about typing into a disconnected tab has been shown */
+    private keysHelpShown = false
     private disconnectStatus: { cause: DisconnectCause, time: string, attempt: number, retryAt: number|null, gaveUp: boolean }|null = null
 
     constructor (protected injector: Injector) {
@@ -211,6 +215,7 @@ export abstract class ConnectableTerminalTabComponent<P extends ConnectableTermi
         } else {
             text += this.translate.instant(_('press R to reconnect'))
         }
+        text += this.getDisconnectedKeysHint()
 
         // The line is redrawn in place for the countdown. Auto-wrap is switched off while it is
         // written, so on a narrow terminal it is cut off instead of spilling into a second row.
@@ -252,10 +257,81 @@ export abstract class ConnectableTerminalTabComponent<P extends ConnectableTermi
                 this.startReconnect(this.autoReconnectActive)
             } else if (action === 'cancel') {
                 this.cancelAutoReconnect()
+            } else if (action === 'close') {
+                this.destroy()
+            } else if (action === 'edit') {
+                this.editConnection()
+            } else if (action === 'local') {
+                this.replaceWithLocalTerminal()
+            } else if (action === 'other') {
+                this.showDisconnectedKeysHelp()
             }
             return
         }
         super.sendInput(data)
+    }
+
+    /** The keys that leave the disconnected state, appended to the status line */
+    private getDisconnectedKeysHint (): string {
+        const keys = [
+            this.findEditableProfile() ? this.translate.instant(_('E to edit the connection')) : null,
+            this.translate.instant(_('L for a local terminal')),
+            this.translate.instant(_('Q to close the tab')),
+        ].filter(x => x)
+        return `. ${keys.join(', ')}`
+    }
+
+    /** Typed into a tab with no session: say once, on a line of its own, why nothing happens */
+    private showDisconnectedKeysHelp (): void {
+        if (this.keysHelpShown || !this.frontend) {
+            return
+        }
+        this.keysHelpShown = true
+        const text = this.translate.instant(_('This tab is not connected, so commands cannot run here. Use the keys on the line below.'))
+        // Written above the status line, which is then drawn again below it
+        this.write(`\r\x1b[2K${colors.gray(text)}`)
+        this.statusLineShown = false
+        this.renderDisconnectStatus()
+    }
+
+    /** The profile as saved in the configuration, or null when it is built in, imported or a template */
+    private findEditableProfile (): PartialProfile<Profile>|null {
+        const id = this.profile.id
+        if (!id) {
+            return null
+        }
+        return (this.config.store.profiles as PartialProfile<Profile>[]).find(x => x.id === id) ?? null
+    }
+
+    /** Opens the profile editor; once saved, connects again with the new settings */
+    private async editConnection (): Promise<void> {
+        const saved = this.findEditableProfile()
+        const profiles = this.injector.get(ProfilesService)
+        const provider = saved ? profiles.providerForProfile(saved) : null
+        if (!saved || !provider) {
+            this.notifications.info(this.translate.instant(_('This connection is not a saved profile and cannot be edited here')))
+            return
+        }
+        const { EditProfileModalComponent } = window['nodeRequire']('tabby-settings')
+        const modal = this.injector.get(NgbModal).open(EditProfileModalComponent, { size: 'lg' })
+        modal.componentInstance.partialProfile = deepClone({ ...saved })
+        modal.componentInstance.profileProvider = provider
+        const result = await modal.result.catch(() => null)
+        if (!result) {
+            return
+        }
+        result.type = provider.id
+        await profiles.writeProfile(result)
+        await this.config.save()
+        if (this.disconnectStatus && !this.session?.open) {
+            await this.startReconnect(false)
+        }
+    }
+
+    /** Opens the default local terminal and closes this tab (only this pane, when it is in a split) */
+    private async replaceWithLocalTerminal (): Promise<void> {
+        await this.commands.run('local:new-tab', {})
+        this.destroy()
     }
 
     /**

@@ -77,7 +77,7 @@ No new npm dependencies.
 
 | File | Change | Why no extension point |
 |---|---|---|
-| `tabby-terminal/src/api/connectableTerminalTab.component.ts` | Disconnected state machine: status line with countdown, R/Enter/Ctrl+C/Esc handling (`sendInput` override), backoff timers cleared on destroy, hooks `getReconnectPolicy()`, `wasSessionLostUnexpectedly()`, `getReconnectTargetName()`, `lastConnectFailure` | Reconnect behaviour is hard-coded in this base class |
+| `tabby-terminal/src/api/connectableTerminalTab.component.ts` | Disconnected state machine: status line with countdown, R/Enter/Ctrl+C/Esc, Q/Ctrl+D (close), E (edit the profile), L (local terminal) handling (`sendInput` override), backoff timers cleared on destroy, hooks `getReconnectPolicy()`, `wasSessionLostUnexpectedly()`, `getReconnectTargetName()`, `lastConnectFailure` | Reconnect behaviour is hard-coded in this base class |
 | `tabby-terminal/src/api/reconnectBackoff.ts` (new) | Pure backoff schedule + key classification | — |
 | `tabby-terminal/src/index.ts` | One export line (`ReconnectPolicy`, `normalizeReconnectPolicy`, `DEFAULT_RECONNECT_POLICY`) | — |
 | `tabby-ssh/src/session/ssh.ts` | `start()`: pausable connect deadline, typed errors, host-key-rejected flag; `_handleAuth()`: tried/accepted method tracking, stored-password deletion only on rejection, keyboard-interactive saved-password/cancel/remember logic; forwards: `startPortForward`/`stopPortForward`/`restoreForwards`/`takeRestorableForwards`, `forwardsChanged$`, remote bound port, readable forward/key/agent messages; `connectionLost`. `verifyHostKey` and `openShellChannel` untouched | Session internals |
