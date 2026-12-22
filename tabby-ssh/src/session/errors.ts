@@ -32,6 +32,8 @@ export interface SSHErrorContext {
     keyName?: string
     /** The connection goes through the profile's proxy command */
     proxyCommand?: boolean
+    /** How the proxy command ended, when it did so before the connection was made */
+    proxyExit?: { code: number|null, signal: string|null, needsUser: boolean }
 }
 
 export interface FriendlySSHError {
@@ -552,9 +554,20 @@ export function describeSSHError (error: unknown, extraContext: SSHErrorContext 
 
     let message = result.message
     let hint = result.hint ?? null
-    if (context.proxyCommand && context.stage === 'connect' && (result.kind === 'handshake-closed' || result.kind === 'timeout')) {
-        // The proxy command's own error output is not shown, so the usual hint points the wrong way
-        hint = 'The proxy command probably failed: its own messages are not shown here. Run it in a terminal to see why. A key that needs a passphrase, a host key not yet accepted, or a password prompt makes it exit, because it cannot ask you here. Adding the key to the agent (ssh-add) usually helps.'
+    if (context.proxyCommand && context.stage === 'connect') {
+        const exit = context.proxyExit
+        if (exit) {
+            const how = exit.code === null ? `was stopped by ${exit.signal ?? 'a signal'}` : `ended with code ${exit.code}`
+            result.message = `The proxy command ${how} before ${target(context)} answered`
+            // Trying again by itself cannot help when the login of the proxy command is refused
+            result.kind = exit.needsUser ? 'config' : 'proxy-failed'
+            hint = exit.needsUser
+                ? 'The proxy command could not log in. It cannot ask for a passphrase or a password here: add its key to the agent (ssh-add) and press R. If its host key is new or changed, run the command in a terminal once.'
+                : 'Its own messages, if any, are shown above. Run the proxy command in a terminal to check it.'
+            message = result.message
+        } else if (result.kind === 'timeout') {
+            hint = 'The proxy command is running, but no SSH server answered through it. Check the address, and that the proxy host can reach it.'
+        }
     }
     if (context.hop) {
         message = `Jump host "${context.hop}": ${lowerFirstWord(message)}`

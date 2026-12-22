@@ -20,7 +20,7 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 ### Disconnected tabs
 
 - A tab whose connection failed can be left from the keyboard: Q or Ctrl+D closes it, E edits the connection and connects again, L opens a local terminal in its place. Typing anything else says why commands do not run there.
-- A connection through a proxy command that fails now says the proxy command is the likely cause, since its own messages are not shown.
+- Fixed: a connection through a proxy command (`ssh -W …`) could hang until the timeout although the command had already ended, and left the command running after a timeout. The end is now noticed at once, the command's own messages are shown in the tab, and its process is stopped with the connection.
 
 ### Languages
 

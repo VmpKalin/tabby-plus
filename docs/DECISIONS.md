@@ -598,3 +598,9 @@ Reason: free in upstream's defaults; `⌘-Shift-Space` is taken by macOS on some
 ## Russian removed (2026-12-21)
 
 - **Context:** the owner does not want Russian in the application. **Choice:** its translation, its entry in the language list, the Russian README and Chromium's Russian resources are gone. A configuration that still says `ru-RU` falls back to the system's languages, then English. The Russian `sudo` prompt stays in `tabby-auto-sudo-password`. **Reason:** that pattern recognises what a server prints and is never shown.
+
+## Proxy commands run outside the native SSH module (2026-12-22)
+
+- **Context:** with `russh.SshTransport.newCommand`, a command that exits before the handshake was sometimes not noticed (a few of every ten runs of `false`), so the tab waited 20 s. Plain sockets never showed it. **Choice:** start the command with `child_process` and connect the client to it over a loopback socket that takes one connection. **Reason:** the module is a prebuilt binary, and this also gives the exit code, the error output and a process that can be stopped.
+- **Risk accepted:** another program on this computer could take that one connection in the milliseconds before the client does. It would only reach the SSH server's login, and our connection would fail; the host key check is unchanged.
+- The command's messages are shown in the tab without control characters and are not written to the log. It cannot ask for a passphrase; a refused login is not retried automatically.

@@ -65,7 +65,7 @@ function session (env, options, name = 'lab') {
         savePrivateKeyPassword: async () => null,
         deletePrivateKeyPassword: async () => { env.storeCalls.push(['delete-key-pass']) },
     })
-    env.tokens.set(T.SSHKnownHostsService, { getFor: () => null })
+    env.tokens.set(T.SSHKnownHostsService, { getFor: () => null, knownKeyTypes: async () => [], verify: async () => ({ accepted: true, messages: [], changedKeyUnverified: false }) })
     const profile = {
         name,
         options: {
@@ -530,6 +530,42 @@ await scenario('server drops during auth after too many attempts', async () => {
     const f = friendlyOf(await startExpectError(s))
     console.log('   ', formatSSHError(f))
     check('failure is reported (auth-failed or connection-lost)', ['auth-failed', 'connection-lost'].includes(f.kind), f.kind)
+})
+
+// --- proxy command: it runs outside the native client --------------------------------------
+await scenario('proxy command', async () => {
+    const ssh = `ssh -F ${W}/test-env/ssh_config -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no`
+    const jump = `-p 2201 -l jumper -i ${W}/test-env/keys/id_jump`
+    const running = () => cp.execSync('ps -axo command').toString().split('\n').filter(x => x.startsWith('ssh -F') && x.includes(' -W ')).length
+    fs.chmodSync(`${W}/test-env/keys/id_jump`, 0o600)
+    fs.chmodSync(`${W}/test-env/keys/id_ed25519_passphrase`, 0o600)
+
+    const good = makeEnv()
+    const s1 = session(good, { host: 'target', port: 22, user: 'dev', auth: 'password', password: 'target-pass', proxyCommand: `${ssh} ${jump} -W target:22 127.0.0.1` })
+    await s1.start()
+    check('proxy command: connects and logs in', s1.open)
+    await s1.destroy()
+    await sleep(1500)
+    check('proxy command: its process ends with the session', running() === 0, `${running()} left`)
+
+    for (let i = 0; i < 8; i++) {
+        const env = makeEnv()
+        const t = Date.now()
+        const s2 = session(env, { host: 'target', port: 22, user: 'dev', proxyCommand: `${ssh} -o IdentityAgent=none -p 2203 -l keyuser -i ${W}/test-env/keys/id_ed25519_passphrase -W target:22 127.0.0.1` })
+        const error = await s2.start().then(() => null, e => describeSSHError(e))
+        check('proxy command: a key with a passphrase fails at once and says why', error?.kind === 'config' && /ssh-add/.test(error.hint) && Date.now() - t < 5000, `${Date.now() - t} ms, ${error?.message}`)
+        if (i === 0) {
+            console.log(env.messages.join('\n'))
+        }
+        await s2.destroy()
+    }
+    const env = makeEnv()
+    const s3 = session(env, { host: 'target', port: 22, user: 'dev', readyTimeout: 1500, proxyCommand: `${ssh} ${jump} -W 10.255.255.1:22 127.0.0.1` })
+    const error = await s3.start().then(() => null, e => describeSSHError(e))
+    check('proxy command: a silent target times out', error?.kind === 'timeout', error?.hint)
+    await s3.destroy()
+    await sleep(1500)
+    check('proxy command: nothing is left after a timeout', running() === 0, `${running()} left`)
 })
 
 console.log(`\n${failures === 0 ? 'ALL PASSED' : failures + ' FAILED'}`)

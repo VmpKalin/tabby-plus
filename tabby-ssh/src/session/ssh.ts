@@ -21,7 +21,8 @@ import { requestShellPTY, SSHShellChannelOptions } from './shellChannel'
 import * as russh from 'russh'
 import { passwordToRememberAfterFailure, selectNextAuthMethod, updateAuthPlanAfterFailure, withoutStoredSecrets } from './authMethodSelection'
 import { bridgeSocketToChannel, BridgeStats } from './socketChannel'
-import { SSHConnectionError, describeSSHError, formatSSHError, tagSSHError } from './errors'
+import { SSHConnectionError, SSHErrorContext, describeSSHError, formatSSHError, tagSSHError } from './errors'
+import { ProxyCommand } from './proxyCommand'
 import { ConnectDeadline, DEFAULT_CONNECT_TIMEOUT_MS } from './connectTimeout'
 import { canAnswerRoundWithSavedPassword, isPasswordLikePrompt } from './keyboardInteractive'
 import { sameForwardBinding } from './forwardState'
@@ -169,6 +170,7 @@ export class SSHSession {
     private forwardsChanged = new Subject<void>()
     private restorableForwards: RestorableForward[] = []
     private hostKeyRejected = false
+    private proxyCommand: ProxyCommand|null = null
     /**
      * The server's key is not the one on record and the connection went on only because host key
      * verification is switched off. Nothing stored is handed to such a server: no saved password,
@@ -441,6 +443,26 @@ export class SSHSession {
         return new SFTPSession(this.sftp, this.injector)
     }
 
+    private async startProxyCommand (command: string): Promise<ProxyCommand> {
+        // parse() yields operator objects for things like && or |, which cannot be run: a
+        // single process is started, not a shell. Dropping them silently would turn
+        // "a && b" into "a b", so refuse instead.
+        const argv = shellQuote.parse(command)
+        if (!argv.every((x): x is string => typeof x === 'string')) {
+            throw new Error('Proxy command contains shell operators, which are not supported')
+        }
+        const proxy = await ProxyCommand.start(argv[0], argv.slice(1), line => {
+            // Not logged: this is another program's output. The terminal shows it, like ssh does.
+            this.serviceMessage.next(colors.bgBlue.black(' Proxy command ') + ` ${line}`)
+        })
+        if (this.destroyed) {
+            proxy.stop()
+            throw new Error('Disconnect')
+        }
+        this.proxyCommand = proxy
+        return proxy
+    }
+
     async start (): Promise<void> {
         await this.init()
 
@@ -449,7 +471,7 @@ export class SSHSession {
             algorithms[key] = this.profile.options.algorithms[key].filter(x => supportedAlgorithms[key].includes(x))
         }
 
-        const errorContext = { host: this.profile.options.host, port: this.profile.options.port ?? 22, proxyCommand: !!this.profile.options.proxyCommand || undefined }
+        const errorContext: SSHErrorContext = { host: this.profile.options.host, port: this.profile.options.port ?? 22, proxyCommand: !!this.profile.options.proxyCommand || undefined }
         // Not the native connectionTimeoutSeconds: that one keeps running while the host key prompt is open.
         const configuredTimeout = this.profile.options.readyTimeout ?? 0
         const deadline = new ConnectDeadline(configuredTimeout > 0 ? configuredTimeout : DEFAULT_CONNECT_TIMEOUT_MS)
@@ -478,14 +500,8 @@ export class SSHSession {
             if (this.profile.options.proxyCommand) {
                 this.emitServiceMessage(colors.bgBlue.black(' Proxy command ') + ` Using ${this.profile.options.proxyCommand}`)
 
-                // parse() yields operator objects for things like && or |, which newCommand
-                // can't run - it spawns a single process, not a shell. Dropping them silently
-                // would turn "a && b" into "a b", so refuse instead.
-                const argv = shellQuote.parse(this.profile.options.proxyCommand)
-                if (!argv.every((x): x is string => typeof x === 'string')) {
-                    throw new Error('Proxy command contains shell operators, which are not supported')
-                }
-                transport = await deadline.race(russh.SshTransport.newCommand(argv[0], argv.slice(1)), timedOut)
+                const proxy = await this.startProxyCommand(this.profile.options.proxyCommand)
+                transport = await deadline.race(russh.SshTransport.newSocket(proxy.address), timedOut)
             } else if (this.jumpChannel) {
                 transport = await deadline.race(russh.SshTransport.newSshChannel(this.jumpChannel.take()), timedOut)
                 this.jumpChannel = null
@@ -543,7 +559,15 @@ export class SSHSession {
                 // The native connect cannot be aborted; drop the connection if it still completes.
                 late.disconnect().catch(() => null)
             })
+            this.proxyCommand?.mute()
         } catch (error) {
+            const proxy = this.proxyCommand
+            // Set from the host key callback
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+            if (proxy && !this.hostKeyRejected) {
+                errorContext.proxyExit = await proxy.whenExited(error instanceof SSHConnectionError ? 0 : 500) ?? undefined
+            }
+            proxy?.stop()
             // Set from the host key callback
             // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
             throw tagSSHError(error, { ...errorContext, stage: 'connect' }, this.hostKeyRejected ? 'host-key-rejected' : undefined)
@@ -1206,6 +1230,7 @@ export class SSHSession {
                 this.logger.error('Could not disconnect SSH session', error)
             }
         }
+        this.proxyCommand?.stop()
     }
 
     async openShellChannel (options: SSHShellChannelOptions): Promise<russh.Channel> {

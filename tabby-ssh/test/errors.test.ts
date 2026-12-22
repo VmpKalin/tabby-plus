@@ -299,15 +299,15 @@ test('messages never echo context that was not given', () => {
     assert.doesNotMatch(formatSSHError(describeSSHError(Object.assign(new Error('x'), { code: 'EADDRINUSE' }), { stage: 'forward-local' })), /undefined|null/)
 })
 
-test('a proxy command that fails gets a hint about the proxy command', () => {
-    for (const error of [new Error('Disconnect'), new Error('Connection timed out')]) {
-        const viaProxy = describeSSHError(error, { stage: 'connect', host: '10.0.0.1', proxyCommand: true })
-        assert.match(viaProxy.hint ?? '', /proxy command/)
-        assert.match(viaProxy.hint ?? '', /ssh-add/)
-        const direct = describeSSHError(error, { stage: 'connect', host: '10.0.0.1' })
-        assert.doesNotMatch(direct.hint ?? '', /proxy command/)
-    }
-    // Other failures keep their own hint
-    const refused = describeSSHError(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }), { stage: 'connect', proxyCommand: true })
-    assert.doesNotMatch(refused.hint ?? '', /ssh-add/)
+test('a proxy command that ended is named as the cause', () => {
+    const at = { stage: 'connect' as const, host: '10.0.0.1', proxyCommand: true }
+    const refused = describeSSHError(new Error('Disconnect'), { ...at, proxyExit: { code: 255, signal: null, needsUser: true } })
+    assert.match(refused.message, /proxy command ended with code 255/)
+    assert.match(refused.hint ?? '', /ssh-add/)
+    assert.equal(refused.retryable, false)
+    const down = describeSSHError(new Error('Disconnect'), { ...at, proxyExit: { code: 1, signal: null, needsUser: false } })
+    assert.equal(down.kind, 'proxy-failed')
+    assert.equal(down.retryable, true)
+    assert.match(describeSSHError(new Error('Connection timed out'), at).hint ?? '', /proxy command is running/)
+    assert.doesNotMatch(describeSSHError(new Error('Disconnect'), { stage: 'connect', host: 'a' }).hint ?? '', /proxy command/)
 })
