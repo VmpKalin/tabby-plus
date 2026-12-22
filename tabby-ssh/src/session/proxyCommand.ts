@@ -33,6 +33,20 @@ export function isLoginProblem (line: string): boolean {
     return /permission denied|host key verification failed|too many authentication failures|remote host identification has changed/i.test(line)
 }
 
+/**
+ * An `ssh` without a terminal does not skip password login: it sends empty passwords, up to
+ * three per connection. The server counts them as failed logins and may ban the address
+ * (fail2ban). So password logins are switched off, unless a helper program can answer.
+ * Keys, the agent and the macOS keychain are not affected.
+ */
+export function withoutEmptyPasswords (program: string, args: string[], env: Record<string, string|undefined>): string[] {
+    if (!/^ssh(\.exe)?$/i.test(program.split(/[\\/]/).pop()!) || env.SSH_ASKPASS) {
+        return args
+    }
+    // First, because ssh uses the first value it gets for an option
+    return ['-o', 'PasswordAuthentication=no', '-o', 'KbdInteractiveAuthentication=no', ...args]
+}
+
 export class ProxyCommand {
     /** Set once the command has ended by itself */
     exit: ProxyCommandExit|null = null
@@ -69,7 +83,7 @@ export class ProxyCommand {
 
     /** Rejects when the program cannot be started. `onLine` gets its error output until `mute()`. */
     static async start (program: string, args: string[], onLine: (line: string) => void): Promise<ProxyCommand> {
-        const child = spawn(program, args, {
+        const child = spawn(program, withoutEmptyPasswords(program, args, process.env), {
             stdio: ['pipe', 'pipe', 'pipe'],
             windowsHide: true,
             // Its own session: it cannot ask for a password in the terminal the application was

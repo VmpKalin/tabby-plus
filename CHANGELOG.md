@@ -21,6 +21,7 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 - A tab whose connection failed can be left from the keyboard: Q or Ctrl+D closes it, E edits the connection and connects again, L opens a local terminal in its place. Typing anything else says why commands do not run there.
 - Fixed: a connection through a proxy command (`ssh -W …`) could hang until the timeout although the command had already ended, and left the command running after a timeout. The end is now noticed at once, the command's own messages are shown in the tab, and its process is stopped with the connection.
+- Fixed: an `ssh` proxy command whose key could not be used sent empty passwords to the server, which counts as failed logins and could get your address banned by fail2ban. It no longer tries passwords.
 
 ### Languages
 

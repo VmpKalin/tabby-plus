@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { connect } from 'node:net'
 import { test } from 'node:test'
-import { ProxyCommand, cleanProxyOutput, isLoginProblem } from '../src/session/proxyCommand.ts'
+import { ProxyCommand, cleanProxyOutput, isLoginProblem, withoutEmptyPasswords } from '../src/session/proxyCommand.ts'
 
 const node = (script: string, onLine: (line: string) => void = () => null) => ProxyCommand.start(process.execPath, ['-e', script], onLine)
 
@@ -84,4 +84,14 @@ test('error output cannot control the terminal and is muted on request', async (
     await proxy.whenExited(5000)
     proxy.stop()
     assert.deepEqual(lines, [])
+})
+
+test('ssh is told not to send empty passwords', () => {
+    const off = ['-o', 'PasswordAuthentication=no', '-o', 'KbdInteractiveAuthentication=no']
+    for (const program of ['ssh', '/usr/bin/ssh', 'C:\\Windows\\System32\\OpenSSH\\ssh.exe']) {
+        assert.deepEqual(withoutEmptyPasswords(program, ['-W', 'a:22', 'b'], {}), [...off, '-W', 'a:22', 'b'])
+    }
+    assert.deepEqual(withoutEmptyPasswords('ssh', ['b'], { SSH_ASKPASS: '/bin/askpass' }), ['b'])
+    assert.deepEqual(withoutEmptyPasswords('sshpass', ['ssh', 'b'], {}), ['ssh', 'b'])
+    assert.deepEqual(withoutEmptyPasswords('nc', ['b', '22'], {}), ['b', '22'])
 })

@@ -559,6 +559,16 @@ await scenario('proxy command', async () => {
         }
         await s2.destroy()
     }
+    // lab-password accepts passwords: a key that cannot be used must not turn into failed logins
+    const since = new Date().toISOString()
+    const s4 = session(makeEnv(), { host: 'target', port: 22, user: 'dev', proxyCommand: `${ssh} -o IdentityAgent=none -p 2202 -l test -i ${W}/test-env/keys/id_ed25519_passphrase -W target:22 127.0.0.1` })
+    await s4.start().catch(() => null)
+    await s4.destroy()
+    await sleep(1000)
+    const sshd = cp.spawnSync('docker', ['logs', '--since', since, 'test-env-password-1'], { encoding: 'utf8' })
+    const seen = sshd.stdout + sshd.stderr
+    check('proxy command: no failed passwords on the server', /preauth/.test(seen) && !/Failed password/.test(seen), seen.trim())
+
     const env = makeEnv()
     const s3 = session(env, { host: 'target', port: 22, user: 'dev', readyTimeout: 1500, proxyCommand: `${ssh} ${jump} -W 10.255.255.1:22 127.0.0.1` })
     const error = await s3.start().then(() => null, e => describeSSHError(e))
