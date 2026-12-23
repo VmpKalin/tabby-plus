@@ -7,7 +7,7 @@ import { BlockTracker, BlockViewSettings, FinishedBlock, blockStatus } from '../
 const { Terminal } = createRequire(new URL('../../tabby-terminal/', import.meta.url))('@xterm/xterm')
 
 const SETTINGS: BlockViewSettings = {
-    gutterMarks: true, rulerMarks: 'all', showDuration: true, durationThreshold: 0, maxBlocks: 500,
+    commandBars: true, guessCommands: true, gutterMarks: true, rulerMarks: 'all', showDuration: true, durationThreshold: 0, maxBlocks: 500,
     bands: false, labels: false, types: { detectByContent: true, enabled: {} },
 }
 const mark = (data: string) => `\x1b]133;${data}\x07`
@@ -393,4 +393,48 @@ test('after a resize the output still ends at the next prompt', async () => {
         assert.equal(band.top, tracker.blocks[0].prompt.line + 1)
         assert.equal(band.top + band.rows, tracker.blocks[1].prompt.line, `${cols} columns: up to the next prompt`)
     }
+})
+
+test('command lines get a bar, whole and red when the command failed', async () => {
+    const { tracker, run, xterm } = setup()
+    await run('ok', 'one\r\ntwo\r\n', 0)
+    await run('x'.repeat(50), 'no\r\n', 1)
+    assert.deepEqual(tracker.commandSegments().map(x => [x.top, x.rows, x.failed]), [[0, 1, false], [3, 2, true]])
+    xterm.resize(30, 8)
+    assert.equal(tracker.commandSegments()[1].rows, 2, 'counted again after a resize')
+    xterm.resize(100, 8)
+    assert.equal(tracker.commandSegments()[1].rows, 1)
+    assert.deepEqual(setup({ commandBars: false }).tracker.commandSegments(), [])
+})
+
+test('without marks, Enter on a line that looks like a command gives it a bar', async () => {
+    const { tracker, write, xterm } = setup()
+    const enter = async (after: string) => {
+        xterm.input('\r')
+        await write(after)
+    }
+    await write('me@web:~$ ')
+    await enter('\r\nme@web:~$ ')
+    assert.equal(tracker.commandSegments().length, 0, 'nothing typed')
+    await write('uptime')
+    await enter('\r\nup 3 days\r\n[sudo] password for me: ')
+    await enter('\r\nme@web:~$ ')
+    assert.deepEqual(tracker.commandSegments().map(x => [x.top, x.rows]), [[1, 1]])
+    assert.equal(tracker.detected, false)
+    assert.equal(tracker.blocks.length, 0, 'a guess is only a bar')
+    await write('\x1b[?1049hme@web:~$ x')
+    await enter('')
+    assert.equal(tracker.commandSegments().length, 0, 'alternate screen')
+    tracker.dispose()
+})
+
+test('guesses are off where marks work, and on inside a program such as ssh', async () => {
+    const { tracker, write, xterm } = setup()
+    await write(`${mark('A')}$ ${mark('B')}ssh web`)
+    xterm.input('\r')
+    await write(`\r\n${mark('C')}me@web:~$ ls`)
+    assert.equal(tracker.commandSegments().length, 1, 'only the marked one')
+    xterm.input('\r')
+    await write('\r\nfile\r\n')
+    assert.deepEqual(tracker.commandSegments().map(x => x.top), [0, 1])
 })

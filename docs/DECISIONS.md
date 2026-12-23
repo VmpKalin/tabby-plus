@@ -609,3 +609,9 @@ Reason: free in upstream's defaults; `⌘-Shift-Space` is taken by macOS on some
 ## Local installs are signed with a certificate when there is one (2026-12-22)
 
 - **Context:** macOS asked for access to the Desktop folder after every install. Its log says "Failed to match existing code requirement": with an ad hoc signature the requirement is the hash of that one build. **Choice:** `install-macos-local.sh` signs with the user's "Apple Development" certificate, if any. **Reason:** its requirement stays the same between builds. Published packages are still signed ad hoc, so the certificate and the name in it never leave the computer.
+
+## Bars over command lines, without setup (2026-12-23)
+
+- **Context:** the user could not tell typed commands from output; command blocks could, but stayed silent until a snippet was pasted into `~/.zshrc`. **Choice:** local zsh loads the snippet through `ZDOTDIR`, as kitty and Ghostty do. Our `.zshenv` puts the user's `ZDOTDIR` back first, so all of the user's files are read as before. **Reason:** no file of the user's is edited, and switching it off is one toggle.
+- bash and PowerShell are not loaded automatically: a login bash has no such hook, and PowerShell may refuse script files.
+- **Context:** servers send no marks. Earlier the rule was "prompts are never guessed". **Choice:** guess only when Enter is pressed, and only for the bar. Copying, statuses and notifications still need marks. **Reason:** a wrong guess is a tinted line, nothing more.

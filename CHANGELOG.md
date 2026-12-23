@@ -47,6 +47,13 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 - A command that ran longer than 15 s and ends while you are in another tab or window raises a desktop notification with its status and duration.
 - "Notify when this tab goes quiet" for shells without integration.
 
+### Command lines stand out (`tabby-blocks`)
+
+- Every command line gets a tinted bar with a line above it, so it is clear what was typed and where its output starts. The bar is red when the command failed.
+- Command blocks work in local zsh terminals without any setup, and `~/.zshrc` is not changed. New tabs only.
+- On servers and in other shells, the line where you press Enter gets the bar if it looks like a prompt with a command.
+- All three can be switched off in Settings → Command blocks.
+
 ### Output types and "Open rendered" (`tabby-blocks`)
 
 - With shell integration, the output of a command gets a coloured band along its whole height and a label on the prompt line when its type is recognised: `MD`, `JSON`, `DIFF`, `TABLE`, `HTTP`, `LOG` or `ERR`. The text itself is not changed; output that is not clearly one of these gets no label.

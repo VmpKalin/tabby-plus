@@ -4,6 +4,13 @@ import { ConfigProvider } from 'tabby-core'
 export class BlocksConfigProvider extends ConfigProvider {
     defaults = {
         blocks: {
+            // Load the zsh snippet by itself in local terminals, without touching ~/.zshrc
+            autoIntegration: true,
+            // A tinted bar over each command line, with a line above it
+            commandBars: true,
+            // Where no marks arrive (servers, other shells): take the line on which Enter was pressed
+            // for a command line if it looks like one. Only used for the bar.
+            guessCommands: true,
             // A thin mark at the prompt line of each command, coloured by its exit status
             gutterMarks: true,
             // Marks in the scrollbar area: off, failures or all

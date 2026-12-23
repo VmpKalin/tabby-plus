@@ -6,11 +6,18 @@ statuses and durations in the gutter, see what kind of output each command print
 and ends, open that output rendered next to the terminal, and get a notification when a long command
 finishes in a tab you are not looking at.
 
-Without the marks the plugin does nothing: prompts are never guessed from the text.
+Each command line gets a tinted bar with a line above it, red if the command failed. Where no marks
+arrive, the line on which you press Enter gets the bar if it looks like a prompt with a command.
+Everything else needs the marks and is never guessed.
 
 ## Turning it on
 
-Nothing is installed for you and no start-up file is touched. Open **Settings > Command blocks**, pick
+**Local zsh terminals need nothing**: new tabs load the snippet by themselves. `ZDOTDIR` points zsh to a
+`.zshenv` in the `shell-integration` folder next to Tabby's config; it restores your `ZDOTDIR`, runs your
+own start-up files as usual and adds the hooks at the first prompt. Not with `zsh -f`. The toggle is
+"Turn on in local zsh terminals".
+
+For other shells and servers, no start-up file is touched for you. Open **Settings > Command blocks**, pick
 your shell, press **Copy** and paste the snippet at the end of the shell's start-up file:
 
 | Shell | File | Notes |

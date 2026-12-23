@@ -77,3 +77,18 @@
     opacity: 0.55;
     border-radius: 0 2px 2px 0;
 }
+
+// Bar over a command line: what was typed stands apart from what was printed
+.xterm .xterm-screen .tabby-blocks-command {
+    position: absolute;
+    left: 0;
+    right: 0;
+    box-sizing: border-box;
+    border-top: 1px solid rgba(88, 166, 255, 0.7);
+    background: rgba(88, 166, 255, 0.2);
+
+    &.tabby-blocks-failed {
+        border-top-color: rgba(248, 81, 73, 0.8);
+        background: rgba(248, 81, 73, 0.2);
+    }
+}

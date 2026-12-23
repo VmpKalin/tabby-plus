@@ -67,6 +67,14 @@ export interface LocalProfile extends BaseTerminalProfile {
     options: SessionOptions
 }
 
+/**
+ * Lets a plugin add environment variables to a local shell before it starts
+ * (provide with `multi: true`). An error is logged and the shell starts without them.
+ */
+export abstract class LocalShellHook {
+    abstract getEnvironment (command: string, args: string[], env: Record<string, string>): Record<string, string>
+}
+
 export interface ChildProcess {
     pid: number
     ppid: number

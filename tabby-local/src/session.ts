@@ -2,7 +2,7 @@ import * as fs from 'mz/fs'
 import { Injector } from '@angular/core'
 import { HostAppService, ConfigService, WIN_BUILD_BUNDLED_CONPTY_SUPPORTED, isWindowsBuild, Platform, BootstrapData, BOOTSTRAP_DATA, LogService } from 'tabby-core'
 import { BaseSession } from 'tabby-terminal'
-import { SessionOptions, ChildProcess, PTYInterface, PTYProxy } from './api'
+import { LocalShellHook, SessionOptions, ChildProcess, PTYInterface, PTYProxy } from './api'
 import { getEnvironment, substituteEnv } from './environment'
 import { resolveGuestCWD } from './wslPath'
 import { isDirectory, isDirectorySync } from './util'
@@ -45,6 +45,7 @@ export class Session extends BaseSession {
     private hostApp: HostAppService
     private bootstrapData: BootstrapData
     private ptyInterface: PTYInterface
+    private shellHooks: LocalShellHook[]
 
     constructor (
         injector: Injector,
@@ -54,6 +55,7 @@ export class Session extends BaseSession {
         this.hostApp = injector.get(HostAppService)
         this.ptyInterface = injector.get(PTYInterface)
         this.bootstrapData = injector.get(BOOTSTRAP_DATA)
+        this.shellHooks = injector.get<any>(LocalShellHook, null) ?? []
     }
 
     async start (options: SessionOptions): Promise<void> {
@@ -96,6 +98,14 @@ export class Session extends BaseSession {
                     LC_COLLATE: locale,
                     LC_MONETARY: locale,
                 })
+            }
+
+            for (const hook of this.shellHooks) {
+                try {
+                    Object.assign(env, hook.getEnvironment(options.command, options.args, env as Record<string, string>))
+                } catch (error) {
+                    this.logger.warn('A shell hook failed:', error)
+                }
             }
 
             // resolveGuestCWD maps a POSIX cwd reported by a guest shell (WSL) onto its

@@ -1,10 +1,16 @@
 h3.mb-3(translate) Command blocks
 
-.text-muted.mb-3(translate) With shell integration, Tabby knows where each command starts and ends: you can jump between commands, copy the output of one command, see exit statuses and durations, and be told when a long command finishes in a tab you are not looking at. Without it, nothing here does anything - prompts are never guessed.
+.text-muted.mb-3(translate) With shell integration, Tabby knows where each command starts and ends: you can jump between commands, copy the output of one command, see exit statuses and durations, and be told when a long command finishes in a tab you are not looking at. Without it, only the bars over command lines work.
 
 h4.mt-4.mb-3(translate) Shell integration
 
-.mb-2(translate) Nothing is installed for you. Copy the snippet for your shell into its start-up file, at the end, and open a new tab. On a server, put it into the start-up file on the server - it works over SSH the same way.
+.form-line
+    .header
+        .title(translate) Turn on in local zsh terminals
+        .description(translate) Works in new tabs. Your ~/.zshrc is not changed
+    toggle([(ngModel)]='config.store.blocks.autoIntegration', (ngModelChange)='save()')
+
+.mb-2.mt-3(translate) For other shells and for servers, copy the snippet for your shell into its start-up file, at the end, and open a new tab. On a server, put it into the start-up file on the server - it works over SSH the same way.
 
 .d-flex.align-items-center.mb-2
     .btn-group
@@ -37,6 +43,18 @@ h4.mt-4.mb-3.d-flex.align-items-center
         .badge.text-bg-secondary.flex-shrink-0(*ngIf='!terminal.detected', translate) Not detected
 
 h4.mt-4.mb-3(translate) Marks
+
+.form-line
+    .header
+        .title(translate) Highlight command lines
+        .description(translate) A tinted bar over what you typed, with a line above it. Red if the command failed
+    toggle([(ngModel)]='config.store.blocks.commandBars', (ngModelChange)='save()')
+
+.form-line(*ngIf='config.store.blocks.commandBars')
+    .header
+        .title(translate) Highlight without shell integration too
+        .description(translate) For servers and other shells: the line where you press Enter, if it looks like a prompt with a command
+    toggle([(ngModel)]='config.store.blocks.guessCommands', (ngModelChange)='save()')
 
 .form-line
     .header

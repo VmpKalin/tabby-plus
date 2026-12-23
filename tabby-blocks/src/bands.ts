@@ -1,13 +1,13 @@
 import { Subscription } from 'rxjs'
 import { XTermFrontend } from 'tabby-terminal'
 
-import { BandSegment, BlockTracker } from './tracker'
+import { BandSegment, BlockTracker, CommandSegment } from './tracker'
 
 // eslint-disable-next-line @typescript-eslint/no-type-alias
 type XTerm = XTermFrontend['xterm']
 
 /**
- * The coloured bands along the output of blocks. xterm only draws a decoration while its marker
+ * The bars over command lines and the coloured bands along the output of blocks. xterm only draws a decoration while its marker
  * line is in the viewport, so a decoration as tall as the output would vanish as soon as the
  * prompt line scrolls out of view. Instead one layer per terminal holds a few absolutely placed
  * elements - one per block on screen - and is redrawn after xterm renders. It costs nothing while
@@ -15,7 +15,7 @@ type XTerm = XTermFrontend['xterm']
  */
 export class BandOverlay {
     private container: HTMLElement|null = null
-    private elements = new Map<number, HTMLElement>()
+    private elements = new Map<string, HTMLElement>()
     private lastKey = ''
     private subscriptions: Subscription[] = []
     private renderHandler: { dispose: () => void }
@@ -60,8 +60,10 @@ export class BandOverlay {
 
     private update (): void {
         let segments: BandSegment[] = []
+        let commands: CommandSegment[] = []
         try {
             segments = this.tracker.bandSegments()
+            commands = this.tracker.commandSegments()
         } catch {
             // Drawn again with the next render
         }
@@ -69,8 +71,8 @@ export class BandOverlay {
         if (!screen) {
             return
         }
-        const height = segments.length ? this.cellHeight(screen) : 0
-        const key = `${height}|${segments.map(x => `${x.id}:${x.top}:${x.rows}:${x.type}`).join(',')}`
+        const height = segments.length || commands.length ? this.cellHeight(screen) : 0
+        const key = `${height}|${segments.map(x => `${x.id}:${x.top}:${x.rows}:${x.type}`).join(',')}|${commands.map(x => `${x.key}:${x.top}:${x.rows}:${x.failed}`).join(',')}`
         if (key === this.lastKey && this.container?.parentElement === screen) {
             return
         }
@@ -82,18 +84,13 @@ export class BandOverlay {
             screen.appendChild(this.container)
             this.elements.clear()
         }
-        const seen = new Set<number>()
+        const seen = new Set<string>()
+        for (const segment of commands) {
+            const element = this.place(seen, `c${segment.key}`, 'tabby-blocks-command', segment, height)
+            element.classList.toggle('tabby-blocks-failed', segment.failed)
+        }
         for (const segment of segments) {
-            seen.add(segment.id)
-            let element = this.elements.get(segment.id)
-            if (!element) {
-                element = screen.ownerDocument.createElement('div')
-                element.className = 'tabby-blocks-band'
-                this.container.appendChild(element)
-                this.elements.set(segment.id, element)
-            }
-            element.style.top = `${segment.top * height}px`
-            element.style.height = `${segment.rows * height}px`
+            const element = this.place(seen, `o${segment.id}`, 'tabby-blocks-band', segment, height)
             element.style.backgroundColor = segment.color
             element.dataset.type = segment.type
         }
@@ -103,5 +100,19 @@ export class BandOverlay {
                 this.elements.delete(id)
             }
         }
+    }
+
+    private place (seen: Set<string>, key: string, className: string, rows: { top: number, rows: number }, height: number): HTMLElement {
+        seen.add(key)
+        let element = this.elements.get(key)
+        if (!element) {
+            element = this.container!.ownerDocument.createElement('div')
+            element.className = className
+            this.container!.appendChild(element)
+            this.elements.set(key, element)
+        }
+        element.style.top = `${rows.top * height}px`
+        element.style.height = `${rows.rows * height}px`
+        return element
     }
 }

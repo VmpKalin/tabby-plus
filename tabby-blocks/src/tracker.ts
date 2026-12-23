@@ -3,6 +3,7 @@ import { XTermFrontend } from 'tabby-terminal'
 
 import { blockAtLine, jumpTarget, readRange } from './model/buffer'
 import { Classification, OutputType, SAMPLE_CHARS, SAMPLE_LINES, TYPE_COLORS, TYPE_LABELS, TypeSettings, classifyOutput, effectiveType } from './model/classify'
+import { looksLikeCommandLine } from './model/guess'
 import { MAX_COMMAND_LENGTH, formatDuration, plainCommand } from './model/format'
 import { BlockEffect, BlockRecord, Osc133Machine, blockDuration, parseMark } from './model/osc133'
 
@@ -37,6 +38,10 @@ const STATUS_COLORS: Record<BlockStatus, string> = {
 
 export interface BlockViewSettings {
     gutterMarks: boolean
+    /** Tinted bars over command lines */
+    commandBars: boolean
+    /** Bars also where no marks arrive, by what the line looks like when Enter is pressed */
+    guessCommands: boolean
     rulerMarks: 'off'|'failures'|'all'
     showDuration: boolean
     /** Seconds a command must have run for its duration to be shown */
@@ -73,6 +78,8 @@ export interface TrackedBlock {
     end: Offset|null
     /** Terminal width when `end` was taken: after a resize the text has reflowed and `end` is off */
     endColumns: number
+    /** Terminal width when `output` was taken */
+    outputColumns: number
     /**
      * The command line as it was on screen: one line of plain text. This is what "copy" gives,
      * so it is never taken from what a mark claims. Kept in memory only - never logged or saved.
@@ -106,6 +113,14 @@ export interface BandSegment {
     rows: number
     type: OutputType
     color: string
+}
+
+/** A bar over a command line in rows of the viewport, from 0 */
+export interface CommandSegment {
+    key: string
+    top: number
+    rows: number
+    failed: boolean
 }
 
 export interface FinishedBlock {
@@ -150,6 +165,9 @@ export class BlockTracker {
     /** The block whose command runs and has a place in the buffer */
     private running: TrackedBlock|null = null
     private writeHandler: { dispose: () => void }|null = null
+    private inputHandler: { dispose: () => void }|null = null
+    /** First rows of command lines in shells that send no marks */
+    private guesses: Marker[] = []
     private selectedId: number|null = null
     /** Command line of the block that is running, also when it has no place in the buffer (alternate screen) */
     private runningCommand = ''
@@ -176,6 +194,11 @@ export class BlockTracker {
                 this.checkRunning()
             }
         })
+        this.inputHandler = xterm.onData(data => {
+            if (data.endsWith('\r')) {
+                this.guessCommand()
+            }
+        })
     }
 
     get detected (): boolean {
@@ -196,6 +219,11 @@ export class BlockTracker {
         this.oscHandler = null
         this.writeHandler?.dispose()
         this.writeHandler = null
+        this.inputHandler?.dispose()
+        this.inputHandler = null
+        for (const marker of [...this.guesses]) {
+            marker.dispose()
+        }
         this.running = null
         for (const block of [...this.blocks]) {
             this.remove(block)
@@ -366,6 +394,83 @@ export class BlockTracker {
         return segments
     }
 
+    /** Bars over the command lines in the viewport. Nothing on the alternate screen. */
+    commandSegments (): CommandSegment[] {
+        const buffer = this.xterm.buffer.active
+        if (!this.settings().commandBars || buffer.type !== 'normal') {
+            return []
+        }
+        const top = buffer.viewportY
+        const bottom = top + this.xterm.rows
+        const segments: CommandSegment[] = []
+        const add = (key: string, line: number, rows: number, failed: boolean) => {
+            const start = Math.max(line, top)
+            const end = Math.min(line + rows, bottom)
+            if (line >= 0 && end > start) {
+                segments.push({ key, top: start - top, rows: end - start, failed })
+            }
+        }
+        for (const block of this.blocks) {
+            const line = block.prompt.line
+            if (!block.output || line < 0 || line >= bottom) {
+                continue
+            }
+            // After a resize the rows counted back then are off
+            const rows = block.outputColumns === this.xterm.cols ? Math.max(1, block.output.rows) : this.wrappedRows(line)
+            add(`b${block.record.id}`, line, rows, blockStatus(block.record) === 'failure')
+        }
+        for (const marker of this.guesses) {
+            if (marker.line >= 0 && marker.line < bottom) {
+                add(`g${marker.id}`, marker.line, this.wrappedRows(marker.line), false)
+            }
+        }
+        return segments
+    }
+
+    /** Rows of the line that starts here, with those it wraps onto */
+    private wrappedRows (line: number): number {
+        const buffer = this.xterm.buffer.normal
+        let rows = 1
+        while (rows < MAX_COMMAND_LINES && buffer.getLine(line + rows)?.isWrapped) {
+            rows++
+        }
+        return rows
+    }
+
+    /**
+     * Enter was pressed. Without marks - or in a program that a marked command started, such as
+     * ssh - remember the line if it looks like a prompt with a command. The text is not kept.
+     */
+    private guessCommand (): void {
+        const settings = this.settings()
+        const buffer = this.xterm.buffer.active
+        const marked = this.machine.detected && this.machine.current?.state !== 'running'
+        if (!settings.commandBars || !settings.guessCommands || marked || buffer.type !== 'normal') {
+            return
+        }
+        const cursor = this.cursorLine()
+        let first = cursor
+        while (first > 0 && cursor - first < MAX_COMMAND_LINES && buffer.getLine(first)?.isWrapped) {
+            first--
+        }
+        let text = ''
+        for (let line = first; line <= cursor; line++) {
+            text += buffer.getLine(line)?.translateToString(false) ?? ''
+        }
+        if (!looksLikeCommandLine(text) || this.guesses.some(x => x.line === first)) {
+            return
+        }
+        const marker = this.xterm.registerMarker(first - cursor)
+        marker.onDispose(() => {
+            this.guesses = this.guesses.filter(x => x !== marker)
+        })
+        this.guesses.push(marker)
+        while (this.guesses.length > settings.maxBlocks) {
+            this.guesses[0].dispose()
+        }
+        this.changed.next()
+    }
+
     // Marks
 
     private onMark (data: string): void {
@@ -429,12 +534,14 @@ export class BlockTracker {
                 block.command = typed
                 block.input = this.disposeAnchor(block.input)
                 block.output = placed ? this.offset(block) : null
+                block.outputColumns = this.xterm.cols
                 block.end = null
                 block.kind = null
                 block.kindRows = 0
                 this.redraw(block)
             }
             this.running = block?.output ? block : null
+            this.changed.next()
             return
         }
 
@@ -484,6 +591,7 @@ export class BlockTracker {
             output: null,
             end: null,
             endColumns: 0,
+            outputColumns: 0,
             command: '',
             decorations: [],
             removed: false,

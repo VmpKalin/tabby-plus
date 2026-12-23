@@ -59,6 +59,8 @@ export class BlocksService {
         const store = this.config.store.blocks
         return {
             gutterMarks: !!store.gutterMarks,
+            commandBars: store.commandBars !== false,
+            guessCommands: store.guessCommands !== false,
             rulerMarks: store.rulerMarks === 'all' || store.rulerMarks === 'off' ? store.rulerMarks : 'failures',
             showDuration: !!store.showDuration,
             durationThreshold: clampNumber(store.durationThreshold, 0, 86400, 5),

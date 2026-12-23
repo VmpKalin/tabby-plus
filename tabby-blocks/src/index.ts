@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms'
 import { NgbModule } from '@ng-bootstrap/ng-bootstrap'
 import TabbyCoreModule, { CommandProvider, ConfigProvider, HotkeyProvider } from 'tabby-core'
 import { SettingsTabProvider } from 'tabby-settings'
+import { LocalShellHook } from 'tabby-local'
 import { TerminalDecorator } from 'tabby-terminal'
 
 import { BlocksCommandProvider } from './commands'
@@ -21,6 +22,7 @@ import { BlocksConfigProvider } from './config'
 import { BlocksDecorator } from './decorator'
 import { BlocksHotkeyProvider } from './hotkeys'
 import { BlocksSettingsTabProvider } from './settings'
+import { BlocksShellHook } from './shellHook'
 
 import './styles.scss'
 
@@ -38,6 +40,7 @@ import './styles.scss'
         { provide: CommandProvider, useExisting: BlocksCommandProvider, multi: true },
         { provide: SettingsTabProvider, useClass: BlocksSettingsTabProvider, multi: true },
         { provide: TerminalDecorator, useClass: BlocksDecorator, multi: true },
+        { provide: LocalShellHook, useClass: BlocksShellHook, multi: true },
     ],
     declarations: [
         BlocksSettingsTabComponent,
