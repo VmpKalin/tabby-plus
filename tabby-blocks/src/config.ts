@@ -11,6 +11,8 @@ export class BlocksConfigProvider extends ConfigProvider {
             // Where no marks arrive (servers, other shells): take the line on which Enter was pressed
             // for a command line if it looks like one. Only used for the bar.
             guessCommands: true,
+            // Colour levels, times, JSON, addresses and numbers in output the program left uncoloured
+            highlightOutput: true,
             // A thin mark at the prompt line of each command, coloured by its exit status
             gutterMarks: true,
             // Marks in the scrollbar area: off, failures or all
@@ -56,6 +58,7 @@ export class BlocksConfigProvider extends ConfigProvider {
             'blocks-select-block': [],
             'blocks-notify-when-quiet': [],
             'blocks-open-rendered': [],
+            'blocks-toggle-colours': [],
         },
     }
 

@@ -46,6 +46,12 @@ h4.mt-4.mb-3(translate) Marks
 
 .form-line
     .header
+        .title(translate) Colour plain output
+        .description(translate) Levels, times, JSON, addresses and numbers. Only what the program left uncoloured, and only on screen: copied text and recordings stay as they are
+    toggle([(ngModel)]='config.store.blocks.highlightOutput', (ngModelChange)='save()')
+
+.form-line
+    .header
         .title(translate) Highlight command lines
         .description(translate) A tinted bar over what you typed, with a line above it. Red if the command failed
     toggle([(ngModel)]='config.store.blocks.commandBars', (ngModelChange)='save()')

@@ -54,6 +54,12 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 - On servers and in other shells, the line where you press Enter gets the bar if it looks like a prompt with a command.
 - All three can be switched off in Settings → Command blocks.
 
+### Plain output in colour (`tabby-blocks`)
+
+- Levels, times, JSON, addresses, HTTP statuses, numbers and Ansible headings are coloured in output that the program left plain, and lines that report an error or a warning get a faint tint. Works in every terminal, SSH included.
+- Only the screen changes: copied text and recordings are as the program printed them.
+- On by default. Switch it with "Colour plain output" in the context menu under Command blocks, with a hotkey, or in the settings.
+
 ### Output types and "Open rendered" (`tabby-blocks`)
 
 - With shell integration, the output of a command gets a coloured band along its whole height and a label on the prompt line when its type is recognised: `MD`, `JSON`, `DIFF`, `TABLE`, `HTTP`, `LOG` or `ERR`. The text itself is not changed; output that is not clearly one of these gets no label.

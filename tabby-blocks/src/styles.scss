@@ -92,3 +92,15 @@
         background: rgba(248, 81, 73, 0.2);
     }
 }
+
+// Rows of output that report a problem
+.xterm .xterm-screen .tabby-blocks-level {
+    position: absolute;
+    left: 0;
+    right: 0;
+    background: rgba(248, 81, 73, 0.1);
+
+    &[data-level='warning'] {
+        background: rgba(210, 153, 34, 0.08);
+    }
+}

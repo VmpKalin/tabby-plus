@@ -363,3 +363,5 @@ Not yet run. Lab as above.
 | N17 | Restart with the viewer open | The terminal comes back over the full width, without an empty area |
 | N18 | New local zsh tab without the snippet in `~/.zshrc`: `ls`, `ls /nope` | A blue bar over the first command line, a red one over the second; own prompt, aliases and history work as before |
 | N19 | `ssh` to a server without the snippet, run two commands | A bar over each command line |
+| N20 | `cat` a log file and a one-line JSON, `ls --color`, then `vim` | Levels, times and JSON coloured; the colours of `ls` as before; nothing coloured in `vim` |
+| N21 | Context menu → Command blocks → Colour plain output, twice | Colours go away in all terminals, then come back; copied text is the same both times |

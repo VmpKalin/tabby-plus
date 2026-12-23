@@ -52,6 +52,10 @@ export class BlocksCommandProvider extends CommandProvider {
             item('select-block', this.translate.instant('Select the text of the command block'), 6, () => this.blocks.selectBlock(terminal)),
             item('open-rendered', this.translate.instant('Open rendered'), 6.5, () => this.blocks.openRendered(terminal)),
             {
+                ...item('toggle-colours', this.translate.instant('Colour plain output'), 6.8, () => this.blocks.toggleColours()),
+                checked: this.blocks.coloursEnabled,
+            },
+            {
                 // No run(): shown greyed out in the menu, left out of the command palette
                 id: 'blocks:status',
                 label: this.blocks.isDetected(terminal)

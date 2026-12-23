@@ -615,3 +615,8 @@ Reason: free in upstream's defaults; `⌘-Shift-Space` is taken by macOS on some
 - **Context:** the user could not tell typed commands from output; command blocks could, but stayed silent until a snippet was pasted into `~/.zshrc`. **Choice:** local zsh loads the snippet through `ZDOTDIR`, as kitty and Ghostty do. Our `.zshenv` puts the user's `ZDOTDIR` back first, so all of the user's files are read as before. **Reason:** no file of the user's is edited, and switching it off is one toggle.
 - bash and PowerShell are not loaded automatically: a login bash has no such hook, and PowerShell may refuse script files.
 - **Context:** servers send no marks. Earlier the rule was "prompts are never guessed". **Choice:** guess only when Enter is pressed, and only for the bar. Copying, statuses and notifications still need marks. **Reason:** a wrong guess is a tinted line, nothing more.
+
+## Colouring plain output (2026-12-23)
+
+- **Context:** logs and JSON should be easier to read by default. **Choice:** colour the rows on screen with xterm decorations and never rewrite the stream. **Reason:** rewriting would change what is copied, searched and recorded, and could break programs that move the cursor.
+- Cells the program coloured itself are left alone, and so are full-screen programs. JSON is not re-indented in place, as that would change the number of rows; "Open rendered" does it in a pane.

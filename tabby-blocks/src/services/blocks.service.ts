@@ -4,6 +4,7 @@ import { AppService, ConfigService, HostWindowService, NotificationsService, Pla
 import { BaseTerminalTabComponent, XTermFrontend } from 'tabby-terminal'
 
 import { BandOverlay } from '../bands'
+import { OutputHighlighter } from '../highlighter'
 import { BlockViewerTabComponent } from '../components/blockViewerTab.component'
 import { OutputType, TypeSettings } from '../model/classify'
 import { clampNumber, formatDuration } from '../model/format'
@@ -23,6 +24,7 @@ interface QuietWatch {
 interface Pane {
     tracker: BlockTracker|null
     bands: BandOverlay|null
+    highlighter: OutputHighlighter|null
     subscriptions: Subscription[]
     quiet: QuietWatch|null
 }
@@ -49,6 +51,7 @@ export class BlocksService {
         this.config.changed$.subscribe(() => {
             for (const pane of this.panes.values()) {
                 pane.tracker?.refresh()
+                pane.highlighter?.refresh()
             }
         })
     }
@@ -92,14 +95,17 @@ export class BlocksService {
         if (this.panes.has(tab)) {
             return
         }
-        const pane: Pane = { tracker: null, bands: null, subscriptions: [], quiet: null }
+        const pane: Pane = { tracker: null, bands: null, highlighter: null, subscriptions: [], quiet: null }
         this.panes.set(tab, pane)
         if (!(tab.frontend instanceof XTermFrontend)) {
             return
         }
         const tracker = new BlockTracker(tab.frontend.xterm, () => this.viewSettings)
         pane.tracker = tracker
-        pane.bands = new BandOverlay(tab.frontend.xterm, tracker)
+        const bands = new BandOverlay(tab.frontend.xterm, tracker)
+        pane.bands = bands
+        pane.highlighter = new OutputHighlighter(tab.frontend.xterm, tracker, () => this.coloursEnabled, () => bands.schedule())
+        bands.highlighter = pane.highlighter
         pane.subscriptions.push(
             tracker.finished$.subscribe(finished => this.onFinished(tab, finished)),
             // The click comes from an element made in xterm's render callback, which may be outside the zone
@@ -120,6 +126,7 @@ export class BlocksService {
         for (const subscription of pane.subscriptions) {
             subscription.unsubscribe()
         }
+        pane.highlighter?.dispose()
         pane.bands?.dispose()
         pane.tracker?.dispose()
     }
@@ -131,6 +138,16 @@ export class BlocksService {
             title: tab.title,
             detected: !!pane.tracker?.detected,
         }))
+    }
+
+    get coloursEnabled (): boolean {
+        return this.config.store.blocks.highlightOutput !== false
+    }
+
+    /** For all terminals, at once and after a restart */
+    toggleColours (): void {
+        this.config.store.blocks.highlightOutput = !this.coloursEnabled
+        this.config.save()
     }
 
     isDetected (tab: TerminalTab): boolean {

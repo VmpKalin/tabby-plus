@@ -1,6 +1,7 @@
 import { Subscription } from 'rxjs'
 import { XTermFrontend } from 'tabby-terminal'
 
+import { OutputHighlighter } from './highlighter'
 import { BandSegment, BlockTracker, CommandSegment } from './tracker'
 
 // eslint-disable-next-line @typescript-eslint/no-type-alias
@@ -20,6 +21,8 @@ export class BandOverlay {
     private subscriptions: Subscription[] = []
     private renderHandler: { dispose: () => void }
     private frame: number|null = null
+    /** Its rows with an error or a warning get a tint */
+    highlighter: OutputHighlighter|null = null
 
     constructor (private xterm: XTerm, private tracker: BlockTracker) {
         this.renderHandler = xterm.onRender(() => this.update())
@@ -39,7 +42,7 @@ export class BandOverlay {
         this.elements.clear()
     }
 
-    private schedule (): void {
+    schedule (): void {
         if (this.frame === null && typeof requestAnimationFrame === 'function') {
             this.frame = requestAnimationFrame(() => {
                 this.frame = null
@@ -61,9 +64,11 @@ export class BandOverlay {
     private update (): void {
         let segments: BandSegment[] = []
         let commands: CommandSegment[] = []
+        let levels: { row: number, level: 'error'|'warning' }[] = []
         try {
             segments = this.tracker.bandSegments()
             commands = this.tracker.commandSegments()
+            levels = this.highlighter?.levelRows() ?? []
         } catch {
             // Drawn again with the next render
         }
@@ -71,8 +76,8 @@ export class BandOverlay {
         if (!screen) {
             return
         }
-        const height = segments.length || commands.length ? this.cellHeight(screen) : 0
-        const key = `${height}|${segments.map(x => `${x.id}:${x.top}:${x.rows}:${x.type}`).join(',')}|${commands.map(x => `${x.key}:${x.top}:${x.rows}:${x.failed}`).join(',')}`
+        const height = segments.length || commands.length || levels.length ? this.cellHeight(screen) : 0
+        const key = `${height}|${segments.map(x => `${x.id}:${x.top}:${x.rows}:${x.type}`).join(',')}|${commands.map(x => `${x.key}:${x.top}:${x.rows}:${x.failed}`).join(',')}|${levels.map(x => `${x.row}${x.level}`).join(',')}`
         if (key === this.lastKey && this.container?.parentElement === screen) {
             return
         }
@@ -85,6 +90,10 @@ export class BandOverlay {
             this.elements.clear()
         }
         const seen = new Set<string>()
+        for (const { row, level } of levels) {
+            const element = this.place(seen, `l${row}`, 'tabby-blocks-level', { top: row, rows: 1 }, height)
+            element.dataset.level = level
+        }
         for (const segment of commands) {
             const element = this.place(seen, `c${segment.key}`, 'tabby-blocks-command', segment, height)
             element.classList.toggle('tabby-blocks-failed', segment.failed)

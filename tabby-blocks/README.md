@@ -10,6 +10,12 @@ Each command line gets a tinted bar with a line above it, red if the command fai
 arrive, the line on which you press Enter gets the bar if it looks like a prompt with a command.
 Everything else needs the marks and is never guessed.
 
+## Colours for plain output
+
+Levels, times, JSON, addresses, statuses and numbers are coloured where the program chose no colour
+itself, with the colours of your scheme. Only the rows on screen are looked at and the text is not
+changed. Switch it with **Colour plain output** in the context menu, its hotkey, or the settings.
+
 ## Turning it on
 
 **Local zsh terminals need nothing**: new tabs load the snippet by themselves. `ZDOTDIR` points zsh to a
