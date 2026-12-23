@@ -54,6 +54,10 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 - On servers and in other shells, the line where you press Enter gets the bar if it looks like a prompt with a command.
 - All three can be switched off in Settings → Command blocks.
 
+### Split panes are easy to tell apart (`tabby-core`)
+
+- A visible line between panes, and a frame in the accent colour around the active one. A tab with one pane looks as before.
+
 ### Plain output in colour (`tabby-blocks`)
 
 - Levels, times, JSON, addresses, HTTP statuses, numbers and Ansible headings are coloured in output that the program left plain, and lines that report an error or a warning get a faint tint. Works in every terminal, SSH included.

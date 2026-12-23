@@ -25,6 +25,17 @@
     }
 }
 
+// Tabby Plus: with several panes, a frame shows which one gets the keys
+::ng-deep split-tab:has(> split-tab-spanner) > .child.focused:not(.maximized)::after {
+    content: '';
+    position: absolute;
+    inset: 1px;
+    z-index: 4;
+    border: 2px solid var(--bs-primary);
+    border-radius: 4px;
+    pointer-events: none;
+}
+
 ::ng-deep .no-animations split-tab > .child {
     transition: none;
 }

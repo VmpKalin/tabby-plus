@@ -365,3 +365,4 @@ Not yet run. Lab as above.
 | N19 | `ssh` to a server without the snippet, run two commands | A bar over each command line |
 | N20 | `cat` a log file and a one-line JSON, `ls --color`, then `vim` | Levels, times and JSON coloured; the colours of `ls` as before; nothing coloured in `vim` |
 | N21 | Context menu → Command blocks → Colour plain output, twice | Colours go away in all terminals, then come back; copied text is the same both times |
+| N22 | Split a tab, click each pane, drag the divider, close one pane | The frame follows the active pane; the line turns to the accent colour under the mouse; no frame with one pane left |
