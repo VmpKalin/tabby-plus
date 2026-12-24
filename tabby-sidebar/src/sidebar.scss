@@ -39,3 +39,50 @@ app-root .content.tabs-on-right > .tab-bar {
         flex-wrap: wrap;
     }
 }
+
+// A width set by dragging. Limited by the window, so the terminals always keep some room.
+body.sidebar-resized:not(.sidebar-collapsed) app-root {
+    --side-tab-width: min(var(--sidebar-width), 60vw);
+}
+
+// The area that can be dragged, on the inner edge of the column. Most of it lies to the right of
+// the edge: the scrollbar of the column (tabs on the left) or of the terminal (tabs on the right)
+// is directly to the left of it.
+.sidebar-resizer {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 7px;
+    z-index: 6;
+    cursor: ew-resize;
+    touch-action: none;
+    -webkit-app-region: no-drag;
+
+    &::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 1px;
+        width: 2px;
+        transition: 0.125s background;
+    }
+
+    &:hover::before, &.active::before {
+        background: var(--bs-primary);
+    }
+}
+
+// Only while there is an expanded column: the tab bar is also absent in full screen
+body:not(.sidebar-collapsed) app-root .content {
+    &.tabs-on-left > .tab-bar ~ .sidebar-resizer {
+        display: block;
+        left: calc(var(--side-tab-width) - 2px);
+    }
+
+    &.tabs-on-right > .tab-bar ~ .sidebar-resizer {
+        display: block;
+        right: calc(var(--side-tab-width) - 5px);
+    }
+}

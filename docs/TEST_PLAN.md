@@ -366,3 +366,4 @@ Not yet run. Lab as above.
 | N20 | `cat` a log file and a one-line JSON, `ls --color`, then `vim` | Levels, times and JSON coloured; the colours of `ls` as before; nothing coloured in `vim` |
 | N21 | Context menu → Command blocks → Colour plain output, twice | Colours go away in all terminals, then come back; copied text is the same both times |
 | N22 | Split a tab, click each pane, drag the divider, close one pane | The frame follows the active pane; the line turns to the accent colour under the mouse; no frame with one pane left |
+| N23 | Drag the inner edge of the tab column, collapse and expand it, restart, double-click the edge; the same with the tabs on the right | Terminals resize with it; the width survives collapsing and a restart; the double click brings the standard width back |

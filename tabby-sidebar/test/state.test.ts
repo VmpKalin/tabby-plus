@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boundCombinations, showsCollapsed, toggled, lateDefaults } from '../src/state'
+import { MAX_WIDTH, MIN_WIDTH, boundCombinations, columnWidth, draggedWidth, showsCollapsed, toggled, lateDefaults } from '../src/state'
 
 test('toggling an expanded side column collapses it and keeps its side', () => {
     assert.deepEqual(toggled({ tabsLocation: 'right', collapsed: false }), { tabsLocation: 'right', collapsed: true })
@@ -46,4 +46,21 @@ test('two late defaults with the same combination do not both get it', () => {
 test('boundCombinations lists what is bound and to which action', () => {
     const bound = boundCombinations({ a: ['Ctrl-A', ['Ctrl-K', 'Ctrl-A']], b: [], c: 'Alt-C', group: { d: ['Ctrl-D'] }, junk: 5 })
     assert.deepEqual([...bound], [['ctrl-a', 'a'], ['ctrl-k ctrl-a', 'a'], ['alt-c', 'c'], ['ctrl-d', 'group.d']])
+})
+
+test('columnWidth keeps a usable width and treats the rest as the standard one', () => {
+    assert.equal(columnWidth(260.4), 260)
+    assert.equal(columnWidth(5), MIN_WIDTH)
+    assert.equal(columnWidth(5000), MAX_WIDTH)
+    for (const value of [0, -10, NaN, Infinity, null, undefined, '300']) {
+        assert.equal(columnWidth(value), 0)
+    }
+})
+
+test('dragging the edge widens a left column to the right and a right column to the left', () => {
+    assert.equal(draggedWidth(200, 50, 'left'), 250)
+    assert.equal(draggedWidth(200, 50, 'right'), 150)
+    assert.equal(draggedWidth(200, -50, 'right'), 250)
+    // far past the window edge it stops at the minimum instead of jumping to the standard width
+    assert.equal(draggedWidth(200, -900, 'left'), MIN_WIDTH)
 })

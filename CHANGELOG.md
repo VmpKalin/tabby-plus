@@ -125,6 +125,7 @@ What Tabby Plus adds or changes compared to upstream Tabby (base: Eugeny/tabby `
 
 - Open terminals are listed in a column on the left by default (`appearance.tabsLocation: left`; top, bottom and right are still available in Settings → Appearance).
 - The column collapses to a narrow strip with the tab numbers and expands again: `Ctrl-Shift-B` (`⌘-Shift-B` on macOS), the first button in the column, or "Collapse or expand the terminal list" in the command palette. The state is remembered (`sidebar.collapsed`).
+- Drag the inner edge of the column to change its width; a double click on the edge goes back to the standard width. The width is remembered (`sidebar.width`).
 - With the tabs in a horizontal bar the same hotkey moves them into the expanded left column.
 
 ### Import a terminal from another application (`tabby-import`)

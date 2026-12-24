@@ -28,6 +28,22 @@ export function showsCollapsed (state: SidebarState): boolean {
     return isSideColumn(state.tabsLocation) && state.collapsed
 }
 
+export const MIN_WIDTH = 120
+export const MAX_WIDTH = 800
+
+/** The width to use for a saved or dragged value; 0 (also for anything unusable) is the standard width */
+export function columnWidth (value: unknown): number {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+        return 0
+    }
+    return Math.round(Math.min(Math.max(value, MIN_WIDTH), MAX_WIDTH))
+}
+
+/** Width after dragging the column's inner edge by `delta` pixels to the right */
+export function draggedWidth (start: number, delta: number, location: TabsLocation): number {
+    return columnWidth(Math.max(location === 'right' ? start - delta : start + delta, MIN_WIDTH))
+}
+
 /** Hotkeys that got a default key combination after configs had already saved them as unbound */
 export const LATE_DEFAULT_HOTKEYS = ['import-terminal', 'sftp-plus', 'tmux-sessions']
 

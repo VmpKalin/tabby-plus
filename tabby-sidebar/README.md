@@ -7,6 +7,10 @@ in this fork). This plugin adds collapsing: `SidebarService` keeps `sidebar.coll
 sets `sidebar-collapsed` on `<body>`; `sidebar.scss` narrows `--side-tab-width` of `app-root` and hides
 everything in a tab header but its number.
 
+The width is changed by dragging the column's inner edge (`resizer.ts`). It is kept in `sidebar.width` in
+pixels (120 to 800, never more than 60% of the window; 0 is the standard width); a double click on the
+edge resets it. The collapsed strip has a fixed width.
+
 Hotkey: `toggle-sidebar` (`Ctrl-Shift-B`, `⌘-Shift-B` on macOS). `state.ts` holds the pure toggle logic
 and is covered by `test/state.test.ts`.
 

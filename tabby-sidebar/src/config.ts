@@ -5,6 +5,8 @@ export class SidebarConfigProvider extends ConfigProvider {
     defaults = {
         sidebar: {
             collapsed: false,
+            /** Width of the expanded column in pixels; 0 is the standard width */
+            width: 0,
             /** Version of the one-time hotkey default migration that has run on this config */
             hotkeyDefaults: 0,
         },

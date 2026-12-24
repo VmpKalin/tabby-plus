@@ -620,3 +620,7 @@ Reason: free in upstream's defaults; `⌘-Shift-Space` is taken by macOS on some
 
 - **Context:** logs and JSON should be easier to read by default. **Choice:** colour the rows on screen with xterm decorations and never rewrite the stream. **Reason:** rewriting would change what is copied, searched and recorded, and could break programs that move the cursor.
 - Cells the program coloured itself are left alone, and so are full-screen programs. JSON is not re-indented in place, as that would change the number of rows; "Open rendered" does it in a pane.
+
+## Resizable tab column (2026-12-24)
+
+- **Context:** long tab names are cut off in the fixed 200 px column. **Choice:** `tabby-sidebar` adds a draggable edge to the column and overrides the existing `--side-tab-width` variable. **Reason:** the layout already follows that variable, so the core needs no patch.
